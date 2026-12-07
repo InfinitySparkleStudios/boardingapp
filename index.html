@@ -233,7 +233,8 @@ const waUrl=(num,text)=>`https://wa.me/${num||""}?text=${encodeURIComponent(text
 
 /* ---------- start ---------- */
 async function boot(){
-  if(!SLUG){ return stop(t("notFound"), t("notFoundText")); }
+  if(!SLUG){ LANG=pickLang(); $("stop").hidden=false; $("stop").innerHTML=`<h1>🐾 ${esc(APP.name)}</h1><p class="muted">Online bookings, payments and daily photos for dog boarders, home boarders and kennels – in your own currency and your clients' language.</p>
+    <a class="btn primary" href="admin.html">Are you a dog boarder? Get your own booking app</a><p class="muted">Looking for your boarder? Please use the link they sent you.</p>`; return; }
   let r=null; try{ r=(await sb.rpc("app_public",{p_slug:SLUG})).data; store.set("public",r); }catch(e){ r=store.get("public",null); }
   if(!r||!r.ok){ LANG=pickLang(); return stop(t("notFound"), t("notFoundText")); }
   B=r; S=r.settings||{}; LANG=pickLang();

@@ -73,6 +73,7 @@ td .btn{margin:2px 0}
       <button class="btn primary" type="submit" id="su-go">Create my booking app</button>
       <p class="err" id="su-err" hidden></p>
     </form>
+    <button class="btn ghost" id="su-admin" hidden type="button">Skip – go to All boarders (Infinity Sparkle Studios)</button>
   </section>
 
   <!-- the back office -->
@@ -270,6 +271,7 @@ function setupForm(){
       .map(([k,l,h])=>`<tr data-k="${k}"><td><b>${l}</b><br><span class="muted">${h}</span></td><td><input type="number" min="0" step="any" data-f="night" value="0"></td><td><input type="number" min="0" step="any" data-f="full" value="0"></td><td><input type="number" min="0" step="any" data-f="half" value="0"></td></tr>`).join(""); };
   $("su-country").onchange=fill; fill();
 }
+$("su-admin").onclick=()=>{ show("app"); document.querySelectorAll("#tabs button").forEach(b=>b.hidden=b.dataset.tab!=="platform"); tab("platform"); };
 $("setupForm").onsubmit=async e=>{ e.preventDefault(); const err=$("su-err"); err.hidden=true;
   if(!$("su-terms").checked){ err.hidden=false; err.textContent="Please tick the agreement."; return; }
   const c=COUNTRIES.find(x=>x.code===$("su-country").value); busy($("su-go"),true);
@@ -286,7 +288,7 @@ async function start(){
   $("hdrWho").textContent=USER.email;
   const [{data:mem},{data:adm}]=await Promise.all([sb.from("business_members").select("business_id, role").eq("user_id",USER.id), sb.from("platform_admins").select("user_id").eq("user_id",USER.id)]);
   IS_ADMIN=!!(adm&&adm.length); $("platformTab").hidden=!IS_ADMIN;
-  if(!mem||!mem.length){ if(IS_ADMIN){ show("app"); tab("platform"); return; } setupForm(); show("setup"); return; }
+  if(!mem||!mem.length){ setupForm(); show("setup"); $("su-admin").hidden=!IS_ADMIN; return; }
   await loadBiz(mem[0].business_id); show("app"); tab("today"); refresh();
 }
 async function loadBiz(id){
