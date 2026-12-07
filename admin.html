@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#5A3216">
+<link rel="manifest" href="admin.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Back Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+.tabs{width:100%}.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:999px;background:var(--honey);color:#1A1405;font-size:.72rem;margin-left:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}.kpi b{font-family:var(--display);font-size:1.5rem;display:block}
+.acal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.acal button{font:inherit;text-align:left;border:1px solid var(--line);border-radius:8px;padding:5px;background:var(--surface);color:var(--ink);min-height:56px;cursor:pointer;display:flex;flex-direction:column}
+.acal button small{font-size:.7rem;color:var(--muted)}.acal .some{background:color-mix(in srgb,var(--ok) 12%,var(--surface))}.acal .few{background:color-mix(in srgb,var(--busy) 26%,var(--surface))}.acal .full{background:color-mix(in srgb,var(--bad) 18%,var(--surface))}
+.acal .today{border:2px solid var(--brand)}.acal .blank{visibility:hidden}.acal .on{outline:2px solid var(--honey)}
+.auth{max-width:420px;margin:30px auto}.sizes td input{min-width:70px}.sticky{position:sticky;bottom:10px}
+.actions{display:flex;flex-wrap:wrap;gap:6px;align-items:end}
+td .btn{margin:2px 0}
+</style>
+<script src="core.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="display:flex;gap:12px;align-items:center">
+      <img src="icons/icon-192.png" alt="" style="width:44px;height:44px;border-radius:12px" id="hdrLogo">
+      <div><h1 id="hdrName">Back Office</h1><p class="muted" id="hdrWho"></p></div>
+    </div>
+    <div class="actions"><button class="btn honey small" id="installBtn" hidden>📲 Install app</button><button class="btn ghost small" id="signOut" hidden>Sign out</button></div>
+  </header>
+
+  <!-- sign in / create account -->
+  <section id="authBox" class="card auth" hidden>
+    <div class="tabs" style="width:fit-content"><button data-a="in" aria-selected="true">Sign in</button><button data-a="up" aria-selected="false">Create account</button></div>
+    <form id="authForm" class="col" novalidate>
+      <label>Email<input id="au-email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="au-pass" type="password" autocomplete="current-password" minlength="8" required></label>
+      <p class="muted" id="au-hint" hidden>At least 8 characters. You'll get an email to confirm your address.</p>
+      <button class="btn primary" type="submit" id="au-go">Sign in</button>
+      <button class="linkbtn" type="button" id="au-forgot" style="align-self:flex-start">Forgot your password?</button>
+      <p class="msg" id="au-msg"></p>
+    </form>
+    <form id="newPassForm" class="col" hidden>
+      <h2>Choose a new password</h2>
+      <label>New password<input id="np-pass" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn primary" type="submit">Save new password</button><p class="msg" id="np-msg"></p>
+    </form>
+    <p class="muted">No software to install – this works in any browser on a phone, tablet or computer (also a work laptop).</p>
+  </section>
+
+  <!-- first-time setup -->
+  <section id="setupBox" class="card" hidden style="max-width:720px;margin:0 auto">
+    <h2>Set up your business</h2>
+    <p class="muted">Takes 2 minutes. You can change everything later in Settings.</p>
+    <form id="setupForm" class="col" novalidate>
+      <div class="row">
+        <label>Business name<input id="su-name" required maxlength="100" placeholder="e.g. Happy Paws Boarding"></label>
+        <label>Country<select id="su-country"></select></label>
+      </div>
+      <div class="row">
+        <label>Currency<input id="su-currency" maxlength="3" style="text-transform:uppercase"></label>
+        <label>WhatsApp / phone for clients<input id="su-wa" type="tel" placeholder="e.g. 082 123 4567"></label>
+        <label>Plan<select id="su-plan"><option value="home">Home boarder</option><option value="kennel">Kennel</option></select></label>
+      </div>
+      <p class="muted">Your prices (in your currency). Leave a size at 0 if you don't take it.</p>
+      <div class="table"><table class="sizes"><thead><tr><th>Size</th><th class="num">Per night</th><th class="num">Day care full day</th><th class="num">Day care half day</th></tr></thead><tbody id="su-sizes"></tbody></table></div>
+      <label class="check"><input type="checkbox" id="su-terms"> I agree that my clients' details are stored by Infinity Sparkle Studios to run my booking app, that I am responsible for telling my clients this, and that I can export or delete my data at any time.</label>
+      <button class="btn primary" type="submit" id="su-go">Create my booking app</button>
+      <p class="err" id="su-err" hidden></p>
+    </form>
+  </section>
+
+  <!-- the back office -->
+  <main id="app" class="col" hidden>
+    <nav class="tabs" id="tabs">
+      <button data-tab="today" aria-selected="true">Today</button>
+      <button data-tab="calendar">Calendar</button>
+      <button data-tab="bookings">Bookings</button>
+      <button data-tab="payments">Payments to check<span class="badge" id="claimCount">0</span></button>
+      <button data-tab="clients">Clients</button>
+      <button data-tab="money">Money</button>
+      <button data-tab="share">Share my app</button>
+      <button data-tab="settings">Settings</button>
+      <button data-tab="platform" id="platformTab" hidden>All boarders</button>
+    </nav>
+
+    <section data-panel="today" class="col">
+      <div class="note" id="trialNote" hidden></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card"><h2>Arriving today</h2><div id="tArr"></div></div>
+      <div class="card"><h2>Going home today</h2><div id="tDep"></div></div>
+      <div class="card"><h2>Staying with you now</h2><div id="tNow"></div></div>
+    </section>
+
+    <section data-panel="calendar" class="col" hidden>
+      <div class="actions"><button class="btn ghost small" id="cPrev">‹</button><b id="cTitle" style="min-width:150px;text-align:center"></b><button class="btn ghost small" id="cNext">›</button><span class="muted" id="cCap"></span></div>
+      <div class="acal" id="cGrid"></div>
+      <div class="card" id="cDay"><p class="muted">Tap a day to see the dogs.</p></div>
+    </section>
+
+    <section data-panel="bookings" class="col" hidden>
+      <div class="actions">
+        <button class="btn primary" id="addBk">+ Add a booking</button>
+        <label>Show<select id="bkFilter"><option value="upcoming">Upcoming &amp; current</option><option value="unpaid">Money still owing</option><option value="requests">Extension requests</option><option value="all">All</option></select></label>
+        <label>From<select id="bkSource"><option value="">All sources</option></select></label>
+        <label>Search<input id="bkSearch" placeholder="name, dog or reference"></label>
+      </div>
+      <div class="table"><table><thead><tr><th>Ref</th><th>Client &amp; dogs</th><th>Stay</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Owing</th><th>Status</th><th></th></tr></thead><tbody id="bkRows"></tbody></table></div>
+    </section>
+
+    <section data-panel="payments" class="col" hidden>
+      <p class="muted">Clients who tapped “I've paid”. Check the money is in your bank or card app, then confirm. Money that came in without a notice (card link, cash, PetBacker payout) → Bookings → 💰 Payment received.</p>
+      <div id="payList" class="col"></div>
+    </section>
+
+    <section data-panel="clients" class="col" hidden>
+      <div class="actions"><label>Search<input id="clSearch" placeholder="name, phone or dog"></label></div>
+      <div class="table"><table><thead><tr><th>Client</th><th>Phone</th><th>Dogs</th><th class="num">Bookings</th><th></th></tr></thead><tbody id="clRows"></tbody></table></div>
+    </section>
+
+    <section data-panel="money" class="col" hidden>
+      <div class="actions">
+        <label>From<input type="date" id="mFrom"></label><label>To<input type="date" id="mTo"></label>
+        <button class="btn primary" id="mCsv">Download payments (CSV)</button><button class="btn ghost" id="mBkCsv">Download bookings (CSV)</button>
+      </div>
+      <div class="kpis" id="mKpis"></div>
+      <div class="table"><table><thead><tr><th>Date</th><th>Reference</th><th>Client</th><th>How</th><th class="num">Amount</th></tr></thead><tbody id="mRows"></tbody></table></div>
+      <p class="muted">CSV files open in Excel, Google Sheets, LibreOffice and Numbers, and can be given to your bookkeeper. Platform fees (PetBacker, Rover …) are listed in the bookings file.</p>
+    </section>
+
+    <section data-panel="share" class="col" hidden>
+      <div class="card">
+        <h2>Your clients' booking link</h2>
+        <p><a id="shLink" target="_blank" rel="noopener"></a></p>
+        <div class="actions"><button class="btn primary" id="shCopy">Copy link</button><a class="btn honey" id="shWa" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn ghost" id="shQrDl">Download QR code</button></div>
+        <div id="shQr" style="width:220px;height:220px;background:#fff;padding:8px;border-radius:12px"></div>
+        <p class="muted">Put the link in your WhatsApp status, Facebook page, Google business profile and email signature. Clients can choose their language in the app.</p>
+      </div>
+      <div class="card"><h2>Your back office on another phone or tablet</h2>
+        <p class="muted">Open <b id="shAdmin"></b> on the device, sign in with your email and password, then tap 📲 Install app. Nothing else to install.</p></div>
+    </section>
+
+    <section data-panel="settings" class="col" hidden>
+      <form id="setForm" class="col" novalidate></form>
+    </section>
+
+    <section data-panel="platform" class="col" hidden>
+      <p class="muted">Infinity Sparkle Studios only: every boarder business on the app.</p>
+      <div class="table"><table><thead><tr><th>Business</th><th>Country</th><th>Plan</th><th>Status</th><th>Free until</th><th>Paid until</th><th>Bookings</th><th></th></tr></thead><tbody id="plRows"></tbody></table></div>
+    </section>
+  </main>
+  <p class="msg" id="msg"></p>
+</div>
+
+<!-- overlays -->
+<div class="overlay" id="ovBk" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><h2 id="bkTitle">Add a booking</h2><button class="btn ghost small" data-close>Close</button></div>
+  <form id="bkForm" class="col" novalidate>
+    <input type="hidden" name="id">
+    <div class="row">
+      <label>Where did it come from?<select name="source" id="bkSrc"></select></label>
+      <label id="srcRefL">Their booking number (optional)<input name="sourceRef" maxlength="80"></label>
+    </div>
+    <div class="row">
+      <label>Client's name<input name="name" list="clientList" maxlength="100" required></label>
+      <label>Phone / WhatsApp<input name="phone" type="tel" maxlength="40"></label>
+      <label>Email (optional)<input name="email" type="email" maxlength="120"></label>
+    </div>
+    <datalist id="clientList"></datalist>
+    <div id="bkDogs" class="col" style="gap:6px"></div>
+    <button type="button" class="linkbtn" id="bkAddDog" style="align-self:flex-start">+ another dog</button>
+    <div class="row">
+      <label>Type<select name="type" id="bkType"><option value="nightly">Overnight stay</option><option value="daycare">Day care</option><option value="long">Long stay</option></select></label>
+      <label id="bkKindL" hidden>Full or half day<select name="kind"><option value="full">Full day</option><option value="half">Half day</option></select></label>
+    </div>
+    <div class="row" id="bkDates">
+      <label>Check-in<input type="date" name="checkIn"></label><label>Time<input type="time" name="inTime"></label>
+      <label>Check-out<input type="date" name="checkOut"></label><label>Time<input type="time" name="outTime"></label>
+    </div>
+    <label id="bkDaysL" hidden>Day care days (one per line or comma separated, YYYY-MM-DD)<textarea name="days" placeholder="2026-12-14, 2026-12-15"></textarea></label>
+    <p class="muted" id="bkNormal"></p>
+    <div class="row">
+      <label><span>Booking amount (<span class="cur"></span>)</span><input name="total" type="number" min="0" step="any" inputmode="decimal" required></label>
+      <label id="bkFeeL"><span>Platform fee / commission (<span class="cur"></span>)</span><input name="fee" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+    </div>
+    <p class="muted" id="bkPayout"></p>
+    <label>Notes<input name="notes" maxlength="600"></label>
+    <fieldset id="bkPayBox"><legend class="muted">Already received? (optional)</legend>
+      <div class="row">
+        <label><span>Amount (<span class="cur"></span>)</span><input name="payAmount" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>Date<input name="payDate" type="date"></label>
+        <label>How<select name="payMethod"><option value="platform">Platform payout</option><option value="card">Card / pay link</option><option value="eft">Bank transfer</option><option value="cash">Cash</option><option value="other">Other</option></select></label>
+      </div>
+    </fieldset>
+    <button class="btn primary" type="submit" id="bkSave">Save booking</button><p class="err" id="bkErr" hidden></p>
+  </form>
+</div></div>
+
+<div class="overlay" id="ovPay" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><h2>💰 Payment received</h2><button class="btn ghost small" data-close>Close</button></div>
+  <p class="muted" id="payInfo"></p>
+  <div class="row">
+    <label>Amount<input id="payAmt" type="number" min="0" step="any" inputmode="decimal"></label>
+    <label>Date received<input id="payDate" type="date"></label>
+    <label>How<select id="payHow"><option value="card">Card / pay link</option><option value="eft">Bank transfer</option><option value="cash">Cash</option><option value="platform">Platform payout (PetBacker, Rover …)</option><option value="other">Other</option></select></label>
+  </div>
+  <button class="btn primary" id="paySave">Record &amp; confirm</button><p class="msg" id="payMsg"></p>
+</div></div>
+
+<div class="overlay" id="ovDet" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><div><h2 id="detTitle"></h2><p class="muted" id="detSub"></p></div><button class="btn ghost small" data-close>Close</button></div>
+  <div id="detBody" class="col"></div>
+</div></div>
+
+<div class="overlay" id="ovPh" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><div><h2 id="phTitle"></h2><p class="muted" id="phSub"></p></div><button class="btn ghost small" data-close>Close</button></div>
+  <div class="row"><label>Photos<input type="file" id="phFiles" accept="image/*" multiple></label><label>Day<input type="date" id="phDay"></label></div>
+  <label>Caption (optional)<input id="phCap" maxlength="140"></label>
+  <div class="actions"><button class="btn primary" id="phUp">Add photos</button><a class="btn honey" id="phWa" target="_blank" rel="noopener">Send photo link on WhatsApp</a></div>
+  <p class="msg" id="phMsg"></p><div class="pics" id="phList"></div>
+</div></div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="supabase.js"></script>
+<script src="qrcode.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const sb=window.supabase.createClient(APP.supabase.url, APP.supabase.key, {auth:{lock:async(_n,_t,fn)=>await fn()}});
+let USER=null, B=null, S={}, IS_ADMIN=false, BK=[], CLIENTS=[];
+const M=n=>money(n,B?B.currency:"ZAR",B?B.locale:undefined), D=s=>fmtDate(s,B?B.locale:undefined);
+const today=()=>new Date(Date.now()).toLocaleDateString("en-CA",{timeZone:B?B.timezone:undefined});
+function toast(m){ const x=$("toast"); x.textContent=m; x.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>x.hidden=true,4000); }
+function msg(t,bad){ $("msg").textContent=t||""; $("msg").className="msg"+(bad?" err":""); if(t) toast(t); }
+function busy(b,on){ b.disabled=on; }
+const addDays=(s,n)=>{ const d=new Date(s+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+document.querySelectorAll(".overlay").forEach(o=>{ o.addEventListener("click",e=>{ if(e.target===o||e.target.hasAttribute("data-close")) o.hidden=true; }); });
+const SRC={direct:"Direct"}; const srcName=s=>s==="direct"?"Direct":(S.sources||[]).find(x=>x.toLowerCase()===s)||s;
+
+/* ================= sign in ================= */
+let authMode="in";
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{ authMode=b.dataset.a; document.querySelectorAll("[data-a]").forEach(x=>x.setAttribute("aria-selected",x===b));
+  $("au-go").textContent=authMode==="in"?"Sign in":"Create account"; $("au-hint").hidden=authMode==="in"; $("au-pass").autocomplete=authMode==="in"?"current-password":"new-password"; });
+$("authForm").onsubmit=async e=>{ e.preventDefault(); const em=$("au-email").value.trim(), pw=$("au-pass").value; $("au-msg").textContent=""; busy($("au-go"),true);
+  if(authMode==="in"){ const {error}=await sb.auth.signInWithPassword({email:em,password:pw}); if(error) $("au-msg").textContent=error.message; }
+  else { if(pw.length<8){ $("au-msg").textContent="Please use at least 8 characters."; busy($("au-go"),false); return; }
+    const {data,error}=await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.href.split("#")[0].split("?")[0]}});
+    if(error) $("au-msg").textContent=error.message; else if(!data.session) $("au-msg").textContent="Almost there! Check your email ("+em+") and tap the link to confirm, then sign in here."; }
+  busy($("au-go"),false); };
+$("au-forgot").onclick=async()=>{ const em=$("au-email").value.trim(); if(!em){ $("au-msg").textContent="Type your email first."; return; }
+  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.href.split("#")[0].split("?")[0]}); $("au-msg").textContent=error?error.message:"We've emailed you a link to choose a new password."; };
+$("newPassForm").onsubmit=async e=>{ e.preventDefault(); const {error}=await sb.auth.updateUser({password:$("np-pass").value}); $("np-msg").textContent=error?error.message:"Saved – you're signed in."; if(!error){ $("newPassForm").hidden=true; start(); } };
+$("signOut").onclick=()=>sb.auth.signOut().then(()=>location.reload());
+sb.auth.onAuthStateChange((ev,session)=>{ setTimeout(()=>{ if(ev==="PASSWORD_RECOVERY"){ show("auth"); $("authForm").hidden=true; $("newPassForm").hidden=false; return; }
+  if(session&&!USER){ USER=session.user; start(); } else if(!session){ USER=null; show("auth"); } },0); });
+(async()=>{ const {data:{session}}=await sb.auth.getSession(); if(session){ USER=session.user; start(); } else show("auth"); })();
+function show(which){ $("authBox").hidden=which!=="auth"; $("setupBox").hidden=which!=="setup"; $("app").hidden=which!=="app"; $("signOut").hidden=which==="auth"; }
+
+/* ================= first-time setup ================= */
+function setupForm(){
+  const guess=(Intl.DateTimeFormat().resolvedOptions().timeZone||""), c0=COUNTRIES.find(c=>c.tz===guess)||COUNTRIES[0];
+  $("su-country").innerHTML=COUNTRIES.map(c=>`<option value="${c.code}"${c.code===c0.code?" selected":""}>${esc(c.name)}</option>`).join("");
+  const fill=()=>{ const c=COUNTRIES.find(x=>x.code===$("su-country").value); $("su-currency").value=c.currency;
+    $("su-sizes").innerHTML=[["small","Small",c.unit==="lb"?"under 22 lb":"under 10 kg"],["medium","Medium",c.unit==="lb"?"22–55 lb":"10–25 kg"],["large","Large",c.unit==="lb"?"over 55 lb":"over 25 kg"]]
+      .map(([k,l,h])=>`<tr data-k="${k}"><td><b>${l}</b><br><span class="muted">${h}</span></td><td><input type="number" min="0" step="any" data-f="night" value="0"></td><td><input type="number" min="0" step="any" data-f="full" value="0"></td><td><input type="number" min="0" step="any" data-f="half" value="0"></td></tr>`).join(""); };
+  $("su-country").onchange=fill; fill();
+}
+$("setupForm").onsubmit=async e=>{ e.preventDefault(); const err=$("su-err"); err.hidden=true;
+  if(!$("su-terms").checked){ err.hidden=false; err.textContent="Please tick the agreement."; return; }
+  const c=COUNTRIES.find(x=>x.code===$("su-country").value); busy($("su-go"),true);
+  const {data:b,error}=await sb.rpc("app_create_business",{p:{name:$("su-name").value.trim(),country:c.code,currency:$("su-currency").value.trim().toUpperCase()||c.currency,locale:c.locale,timezone:c.tz,
+    whatsapp:$("su-wa").value.trim(),phone:$("su-wa").value.trim(),dial_code:c.dial,weight_unit:c.unit,plan:$("su-plan").value,language:c.locale.slice(0,2)}});
+  if(error){ busy($("su-go"),false); err.hidden=false; err.textContent=error.message; return; }
+  const sizes=b.settings.sizes.map(z=>{ const tr=document.querySelector(`#su-sizes tr[data-k="${z.k}"]`); const v=f=>Number(tr.querySelector(`[data-f=${f}]`).value)||0; return Object.assign({},z,{night:v("night"),full:v("full"),half:v("half")}); });
+  await sb.rpc("app_save_settings",{p_business:b.id,p:{settings:{sizes}}});
+  busy($("su-go"),false); start();
+};
+
+/* ================= start ================= */
+async function start(){
+  $("hdrWho").textContent=USER.email;
+  const [{data:mem},{data:adm}]=await Promise.all([sb.from("business_members").select("business_id, role").eq("user_id",USER.id), sb.from("platform_admins").select("user_id").eq("user_id",USER.id)]);
+  IS_ADMIN=!!(adm&&adm.length); $("platformTab").hidden=!IS_ADMIN;
+  if(!mem||!mem.length){ if(IS_ADMIN){ show("app"); tab("platform"); return; } setupForm(); show("setup"); return; }
+  await loadBiz(mem[0].business_id); show("app"); tab("today"); refresh();
+}
+async function loadBiz(id){
+  const {data,error}=await sb.from("businesses").select("*").eq("id",id).single(); if(error) return msg(error.message,true);
+  B=data; S=B.settings||{}; $("hdrName").textContent=B.name+" – Back Office"; document.title=B.name+" Back Office"; if(B.logo_url) $("hdrLogo").src=B.logo_url;
+  applyColors(B.color_brand,B.color_accent); document.querySelectorAll(".cur").forEach(x=>x.textContent=B.currency);
+  $("bkSource").innerHTML='<option value="">All sources</option><option value="direct">Direct</option>'+(S.sources||[]).map(s=>`<option value="${esc(s.toLowerCase())}">${esc(s)}</option>`).join("");
+  $("bkSrc").innerHTML='<option value="direct">Direct (my own client)</option>'+(S.sources||[]).map(s=>`<option value="${esc(s.toLowerCase())}">${esc(s)}</option>`).join("");
+  const t=today(), until=B.paid_until||B.trial_until; $("trialNote").hidden=!(B.status==="trial");
+  if(B.status==="trial") $("trialNote").innerHTML=`🎁 Your free period runs until <b>${D(B.trial_until)}</b>. ${until<t?"<b>It has ended – online bookings are paused.</b> ":""}<a href="${APP.support}" target="_blank" rel="noopener">WhatsApp us</a> to choose a plan.`;
+}
+function refresh(){ loadBookings(); loadClaims(); }
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+function tab(w){ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===w)); document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==w);
+  ({calendar:loadCal,clients:loadClients,money:loadMoney,share:loadShare,settings:loadSettings,platform:loadPlatform,today:renderToday,payments:loadClaims})[w]?.(); }
+
+/* ================= bookings ================= */
+async function loadBookings(){
+  if(!B) return; const {data,error}=await sb.from("bookings").select("*").eq("business_id",B.id).order("check_in",{ascending:true}).limit(2000);
+  if(error) return msg("Could not load bookings: "+error.message,true); BK=data; renderBookings(); renderToday(); if(!$("cGrid").closest("[hidden]")) loadCal();
+}
+const cancelled=b=>/cancel|declin/.test(b.status);
+function payPill(b){ if(cancelled(b)) return `<span class="pill bad">${esc(b.status)}</span>`; if(b.status==="requested") return '<span class="pill">request</span>';
+  return Number(b.balance)<=0?'<span class="pill ok">paid</span>':Number(b.paid)>0?'<span class="pill">part paid</span>':'<span class="pill">booked</span>'; }
+function stayTxt(b){ return b.booking_type==="daycare"?(b.daycare_days||[]).map(D).join(", ")+` (${b.daycare_kind||"full"} day)`:`${D(b.check_in)} → ${D(b.check_out)}`; }
+function bkActions(b){ return `<button class="btn primary small" data-det="${b.id}">🐶 Details</button>`+
+  (!cancelled(b)&&Number(b.balance)>0&&b.status!=="requested"?` <button class="btn honey small" data-pay="${b.id}">💰 Payment received</button>`:"")+
+  ` <button class="btn ghost small" data-ph="${b.id}">📷 Photos</button>`+
+  (b.status==="requested"?` <button class="btn primary small" data-accept="${b.id}">Accept</button> <button class="btn ghost small" data-st="${b.id}" data-to="declined">Decline</button>`:"")+
+  (b.created_by==="boarder"&&!cancelled(b)?` <button class="btn ghost small" data-edit="${b.id}">Edit</button>`:"")+
+  (!cancelled(b)&&b.status!=="requested"?` <button class="btn ghost small" data-st="${b.id}" data-to="cancelled">Cancel</button>`:""); }
+function wire(el){
+  el.querySelectorAll("[data-det]").forEach(x=>x.onclick=()=>openDet(x.dataset.det));
+  el.querySelectorAll("[data-pay]").forEach(x=>x.onclick=()=>openPay(x.dataset.pay));
+  el.querySelectorAll("[data-ph]").forEach(x=>x.onclick=()=>openPh(x.dataset.ph));
+  el.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBk(BK.find(b=>b.id===x.dataset.edit)));
+  el.querySelectorAll("[data-accept]").forEach(x=>x.onclick=async()=>{ const b=BK.find(k=>k.id===x.dataset.accept); const {error}=await sb.from("bookings").update({status:"booked"}).eq("id",b.id);
+    if(error) return msg(error.message,true); if(b.parent_id) await sb.from("bookings").update({check_out:b.check_out}).eq("id",b.parent_id);
+    msg("Extension accepted – the stay now ends "+D(b.check_out)+". Ask the client to pay "+M(b.total)+"."); loadBookings(); });
+  el.querySelectorAll("[data-st]").forEach(x=>x.onclick=async()=>{ if(x.dataset.sure!=="1"){ x.dataset.sure="1"; x.textContent="Tap again to confirm"; return; }
+    const {error}=await sb.from("bookings").update({status:x.dataset.to}).eq("id",x.dataset.st); if(error) return msg(error.message,true); loadBookings(); });
+}
+function renderBookings(){
+  const f=$("bkFilter").value, src=$("bkSource").value, q=$("bkSearch").value.trim().toLowerCase(), t=today();
+  let rows=BK.filter(b=>{ if(f==="upcoming"&&((b.check_out||b.check_in)<addDays(t,-2)||cancelled(b))) return false; if(f==="unpaid"&&(Number(b.balance)<=0||cancelled(b)||b.status==="requested")) return false;
+    if(f==="requests"&&b.status!=="requested") return false; if(src&&b.source!==src) return false;
+    if(q&&!`${b.ref} ${b.client_name} ${b.dog_names} ${b.phone}`.toLowerCase().includes(q)) return false; return true; });
+  $("bkRows").innerHTML=rows.length?rows.map(b=>`<tr><td><b>${esc(b.ref)}</b>${b.source!=="direct"?`<br><span class="pill">${esc(srcName(b.source))}</span>`:""}</td>
+    <td>${esc(b.client_name||"")}<br><span class="muted">${esc(b.dog_names||"")}</span></td><td>${esc({nightly:"Night",daycare:"Day care",long:"Long stay",extension:"Extension"}[b.booking_type])}<br><span class="muted">${stayTxt(b)}</span></td>
+    <td class="num">${M(b.total)}${Number(b.platform_fee)>0?`<br><span class="muted">fee −${M(b.platform_fee)}</span>`:""}</td><td class="num">${M(b.paid)}</td><td class="num">${M(Math.max(b.balance,0))}</td>
+    <td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join(""):'<tr><td colspan="8" class="muted">No bookings here yet.</td></tr>';
+  wire($("bkRows"));
+}
+["bkFilter","bkSource","bkSearch"].forEach(id=>$(id).addEventListener("input",renderBookings));
+
+/* today */
+function renderToday(){
+  if(!B) return; const t=today(), live=BK.filter(b=>!cancelled(b)&&b.status!=="requested"&&b.booking_type!=="extension");
+  const onDay=(b,d)=>b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<b.check_out;
+  const arr=live.filter(b=>b.booking_type==="daycare"?(b.daycare_days||[]).includes(t):b.check_in===t), dep=live.filter(b=>b.booking_type!=="daycare"&&b.check_out===t), now=live.filter(b=>onDay(b,t));
+  const dogsN=l=>l.reduce((n,b)=>n+Math.max((b.dogs||[]).length,1),0), owing=live.filter(b=>Number(b.balance)>0).reduce((s,b)=>s+Number(b.balance),0);
+  $("kpis").innerHTML=`<div class="kpi"><span class="muted">Dogs with you today</span><b>${dogsN(now)}${S.max_dogs?" / "+S.max_dogs:""}</b></div><div class="kpi"><span class="muted">Arriving</span><b>${dogsN(arr)}</b></div>
+    <div class="kpi"><span class="muted">Going home</span><b>${dogsN(dep)}</b></div><div class="kpi"><span class="muted">Money still owing</span><b>${M(owing)}</b></div><div class="kpi"><span class="muted">Payments to check</span><b>${$("claimCount").textContent}</b></div>`;
+  const list=l=>l.length?`<div class="table"><table><tbody>${l.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${esc(b.check_in===t?(b.check_in_time||""):(b.check_out_time||""))}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">None.</p>';
+  $("tArr").innerHTML=list(arr); $("tDep").innerHTML=list(dep); $("tNow").innerHTML=list(now); ["tArr","tDep","tNow"].forEach(id=>wire($(id)));
+}
+
+/* calendar */
+let cMonth=null, cSel=null;
+function loadCal(){ if(!cMonth) cMonth=today().slice(0,7); const [y,m]=cMonth.split("-").map(Number), first=new Date(Date.UTC(y,m-1,1)), nd=new Date(Date.UTC(y,m,0)).getUTCDate(), cap=Number(S.max_dogs)||0;
+  $("cTitle").textContent=first.toLocaleDateString(B.locale,{month:"long",year:"numeric",timeZone:"UTC"}); $("cCap").textContent=cap?`Room for ${cap} dogs`:"Set “Most dogs at a time” in Settings to see when you're full.";
+  const live=BK.filter(b=>!cancelled(b)&&b.booking_type!=="extension"), on=d=>live.filter(b=>b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<b.check_out);
+  let h=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="muted" style="text-align:center;font-size:.72rem;font-weight:700">${d}</div>`).join("");
+  for(let i=0;i<(first.getUTCDay()+6)%7;i++) h+='<button class="blank"></button>';
+  for(let n=1;n<=nd;n++){ const d=`${cMonth}-${String(n).padStart(2,"0")}`, c=on(d).reduce((s,b)=>s+Math.max((b.dogs||[]).length,1),0);
+    const cls=!c?"":cap&&c>=cap?"full":cap&&cap-c<=Math.max(2,Math.ceil(cap*.25))?"few":"some";
+    h+=`<button class="${cls}${d===today()?" today":""}${d===cSel?" on":""}" data-d="${d}"><b>${n}</b>${c?`<small>${c}${cap?"/"+cap:""} dog${c>1?"s":""}</small>`:""}</button>`; }
+  $("cGrid").innerHTML=h; if(cSel&&cSel.startsWith(cMonth)) calDay(cSel);
+}
+function calDay(d){ cSel=d; const live=BK.filter(b=>!cancelled(b)&&b.booking_type!=="extension"&&(b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<b.check_out));
+  $("cDay").innerHTML=`<h2>${D(d)}</h2>`+(live.length?`<div class="table"><table><tbody>${live.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${stayTxt(b)}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">No dogs booked.</p>');
+  wire($("cDay")); document.querySelectorAll("#cGrid .on").forEach(x=>x.classList.remove("on")); const el=document.querySelector(`#cGrid [data-d="${d}"]`); if(el) el.classList.add("on"); }
+$("cGrid").onclick=e=>{ const b=e.target.closest("[data-d]"); if(b) calDay(b.dataset.d); };
+const cMove=k=>{ const [y,m]=cMonth.split("-").map(Number); cMonth=new Date(Date.UTC(y,m-1+k,1)).toISOString().slice(0,7); loadCal(); };
+$("cPrev").onclick=()=>cMove(-1); $("cNext").onclick=()=>cMove(1);
+
+/* add / edit booking (own clients, phone bookings, PetBacker, Rover …) */
+function dogRow(d){ const el=document.createElement("div"); el.className="row";
+  el.innerHTML=`<label>Dog's name<input data-dn value="${esc(d&&d.name||"")}" maxlength="60"></label><label>Size<select data-ds>${(S.sizes||[]).map(z=>`<option value="${esc(z.k)}"${d&&d.size===z.k?" selected":""}>${esc(z.label)}</option>`).join("")}</select></label>`;
+  $("bkDogs").appendChild(el); el.querySelectorAll("input,select").forEach(x=>x.addEventListener("input",bkPreview)); }
+$("bkAddDog").onclick=()=>{ if($("bkDogs").children.length<6) dogRow(); };
+async function openBk(b){
+  const f=$("bkForm"); f.reset(); $("bkDogs").innerHTML=""; $("bkErr").hidden=true; f.elements.id.value=b?b.id:""; f.elements.total.dataset.touched=b?"1":"";
+  $("bkTitle").textContent=b?"Edit "+b.ref:"Add a booking"; $("bkPayBox").hidden=!!b;
+  if(!CLIENTS.length) await fetchClients(); $("clientList").innerHTML=CLIENTS.map(c=>`<option value="${esc(c.name)}">${esc(c.phone||"")}</option>`).join("");
+  if(b){ const v=(n,x)=>f.elements[n].value=x??""; v("source",b.source); v("sourceRef",b.source_ref); v("name",b.client_name); v("phone",b.phone); v("email",b.email); v("type",b.booking_type==="extension"?"nightly":b.booking_type);
+    v("checkIn",b.check_in); v("inTime",b.check_in_time); v("checkOut",b.check_out); v("outTime",b.check_out_time); v("days",(b.daycare_days||[]).join(", ")); v("kind",b.daycare_kind||"full"); v("total",b.total); v("fee",b.platform_fee); v("notes",b.notes); (b.dogs||[]).forEach(dogRow); }
+  else { f.elements.checkIn.value=today(); f.elements.checkOut.value=addDays(today(),1); f.elements.payDate.value=today(); dogRow(); }
+  bkType(); bkPreview(); $("ovBk").hidden=false;
+}
+$("addBk").onclick=()=>openBk(null);
+function bkType(){ const f=$("bkForm"), t=f.elements.type.value, src=f.elements.source.value; $("bkDates").hidden=t==="daycare"; $("bkDaysL").hidden=t!=="daycare"; $("bkKindL").hidden=t!=="daycare";
+  $("bkFeeL").hidden=src==="direct"; $("srcRefL").hidden=src==="direct"; f.elements.payMethod.value=src==="direct"?"card":"platform"; }
+function bkDays(){ return ($("bkForm").elements.days.value.match(/\d{4}-\d{2}-\d{2}/g)||[]); }
+function bkPreview(){
+  const f=$("bkForm"), t=f.elements.type.value, sizes=[...$("bkDogs").querySelectorAll("[data-ds]")].map(x=>x.value), r=(k,fl)=>{ const z=(S.sizes||[]).find(x=>x.k===k); return z?Number(z[fl])||0:0; }, disc=Number(S.family_discount)||0;
+  let tot=null;
+  if(t==="nightly"&&f.elements.checkIn.value&&f.elements.checkOut.value>f.elements.checkIn.value){ const n=Math.round((new Date(f.elements.checkOut.value)-new Date(f.elements.checkIn.value))/864e5);
+    tot=sizes.sort((a,b)=>r(b,"night")-r(a,"night")).reduce((s,k,i)=>s+n*r(k,"night")*(i>0?1-disc:1),0); $("bkNormal").textContent=`${n} night(s) · your normal price ${M(tot)}`; }
+  else if(t==="daycare"&&bkDays().length){ const fl=f.elements.kind.value==="half"?"half":"full"; tot=sizes.sort((a,b)=>r(b,fl)-r(a,fl)).reduce((s,k,i)=>s+bkDays().length*r(k,fl)*(i>0?1-disc:1),0); $("bkNormal").textContent=`${bkDays().length} day(s) · your normal price ${M(tot)}`; }
+  else $("bkNormal").textContent="";
+  if(tot!=null&&!f.elements.total.dataset.touched) f.elements.total.value=Math.round(tot*100)/100;
+  const total=Number(f.elements.total.value)||0, fee=Number(f.elements.fee.value)||0;
+  $("bkPayout").textContent=f.elements.source.value!=="direct"&&total?`You receive ${M(total-fee)} after the ${srcName(f.elements.source.value)} fee.`:"";
+}
+$("bkForm").addEventListener("input",e=>{ if(e.target.name==="total") e.target.dataset.touched="1"; if(["type","source"].includes(e.target.name)) bkType(); bkPreview();
+  if(e.target.name==="name"){ const c=CLIENTS.find(x=>x.name===e.target.value); if(c){ const f=$("bkForm"); if(!f.elements.phone.value) f.elements.phone.value=c.phone||""; if(!f.elements.email.value) f.elements.email.value=c.email||"";
+    if(c.dogs&&c.dogs.length&&!$("bkDogs").querySelector("[data-dn]").value){ $("bkDogs").innerHTML=""; c.dogs.forEach(d=>dogRow(d)); } } } });
+$("bkForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.elements[n].value, err=$("bkErr"); err.hidden=true; busy($("bkSave"),true);
+  const c=CLIENTS.find(x=>x.name===v("name")&&(!v("phone")||x.phone===v("phone")));
+  const p={id:v("id"),clientId:c?c.id:"",name:v("name"),phone:v("phone"),email:v("email"),type:v("type"),kind:v("kind"),days:bkDays(),checkIn:v("checkIn"),inTime:v("inTime"),checkOut:v("checkOut"),outTime:v("outTime"),
+    dogs:[...$("bkDogs").children].map(r=>({name:r.querySelector("[data-dn]").value.trim(),size:r.querySelector("[data-ds]").value})).filter(d=>d.name),
+    total:v("total"),fee:v("source")==="direct"?0:v("fee"),source:v("source"),sourceRef:v("sourceRef"),notes:v("notes"),payment:v("payAmount")?{amount:v("payAmount"),date:v("payDate"),method:v("payMethod")}:null};
+  const {data,error}=await sb.rpc("app_save_booking",{p_business:B.id,p}); busy($("bkSave"),false);
+  if(error){ err.hidden=false; err.textContent=error.message; return; }
+  $("ovBk").hidden=true; msg(`Saved ${data.ref}.`); CLIENTS=[]; loadBookings();
+};
+
+/* payment received */
+let payB=null;
+function openPay(id){ payB=BK.find(b=>b.id===id); if(!payB) return; $("payInfo").textContent=`${payB.ref} · ${payB.client_name||""} · ${payB.dog_names||""} · total ${M(payB.total)}${Number(payB.platform_fee)>0?" (fee "+M(payB.platform_fee)+")":""}, received ${M(payB.paid)}, owing ${M(payB.balance)}`;
+  $("payAmt").value=Math.max(Number(payB.balance),0)||""; $("payDate").value=today(); $("payHow").value=payB.source!=="direct"?"platform":"card"; $("payMsg").textContent=""; $("paySave").disabled=false; $("ovPay").hidden=false; }
+$("paySave").onclick=async()=>{ const a=Number($("payAmt").value); if(!(a>0)){ $("payMsg").textContent="Fill in the amount."; return; } busy($("paySave"),true);
+  const {data,error}=await sb.rpc("app_record_payment",{p_booking:payB.id,p_amount:a,p_date:$("payDate").value||null,p_method:$("payHow").value,p_note:null});
+  if(error){ busy($("paySave"),false); $("payMsg").textContent=error.message; return; }
+  const ph=waDigits(payB.phone,S.dial_code), txt=`🐾 ${B.name}: thank you! We received ${M(a)} for ${payB.ref}.${Number(data.balance)>0?" Still owing: "+M(data.balance)+".":" Paid in full."}`;
+  $("payMsg").innerHTML=`<span class="pill ok">Recorded ${M(a)}</span> ${Number(data.balance)>0?"Owing "+M(data.balance):"Paid in full"}. `+(ph&&payB.source==="direct"?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(txt)}">Send receipt on WhatsApp</a>`:"");
+  loadBookings(); };
+
+/* booking details with the things to watch flagged */
+const ageNote=a=>{ const t=String(a||"").toLowerCase(), n=parseFloat(t.replace(",",".")); if(!t||!isFinite(n)) return ""; if(/month|week|maand|mois|mes|monat|月|周/.test(t)||n<1) return "Puppy"; if(n>=8) return "Senior"; return ""; };
+async function openDet(id){
+  const b=BK.find(x=>x.id===id); if(!b) return; const pill=(t,bad)=>` <span class="pill ${bad?"bad":""}">${esc(t)}</span>`, row=(k,v)=>v?`<tr><th style="width:36%">${esc(k)}</th><td>${esc(v)}</td></tr>`:"";
+  const {data:pays}=await sb.from("payments").select("*").eq("booking_id",id).order("created_at");
+  const dogs=(b.dogs||[]).map((d,i)=>{ const f=[], a=ageNote(d.age); if(a) f.push(pill(a)); if(/^no/i.test(d.sterilised||"")) f.push(pill("Not sterilised",1));
+    if(/^no/i.test(d.socialised||"")) f.push(pill("Keep apart",1)); else if(/^sometimes/i.test(d.socialised||"")) f.push(pill("Needs time with other dogs"));
+    if(/^no/i.test(d.flea||"")) f.push(pill("No flea & tick prevention",1)); if(b.created_by==="client"){ if(!d.last_vaccination) f.push(pill("No vaccination date",1)); else if(Date.now()-new Date(d.last_vaccination)>365*864e5) f.push(pill("Vaccination over 1 year ago",1)); }
+    if(d.medical&&!/^(none|no|n\/a|nil|-)$/i.test(d.medical.trim())) f.push(pill("Medical / allergies",1));
+    return `<div class="card"><h3>${esc(d.name)}</h3>${f.length?`<div>${f.join("")}</div>`:""}<div class="table"><table><tbody>${row("Size",(S.sizes||[]).find(z=>z.k===d.size)?.label||d.size)}${row("Breed",d.breed)}${row("Age",d.age)}${row("Sex",d.sex)}${row("Sterilised",d.sterilised)}${row("Good with other dogs",d.socialised)}${row("Flea & tick",d.flea)}${row("Last vaccination",d.last_vaccination?D(d.last_vaccination):"")}${row("Medical / special care",d.medical)}${row("Feeding",d.feeding)}${row("Behaviour",d.behaviour)}</tbody></table></div></div>`; }).join("");
+  const tr=b.transport||{}, map=a=>{ const m=String(a||"").match(/https:\/\/\S+/); return m?m[0]:a?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a):""; };
+  const trip=(k,x)=>x?`<tr><th>${k}</th><td>${esc(String(x.addr||"").replace(/\s*·?\s*📍\s*https:\/\/\S+/,""))} · ${M(x.fee)} ${x.area&&x.area!=="agreed"?"("+esc(x.area)+")":""}${map(x.addr)?`<br><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(map(x.addr))}">📍 Open in Maps</a>`:""}</td></tr>`:"";
+  const ph=waDigits(b.phone,S.dial_code);
+  $("detTitle").textContent=`${b.ref} · ${b.dog_names||""}`; $("detSub").textContent=`${srcName(b.source)} · ${stayTxt(b)}`;
+  $("detBody").innerHTML=dogs+`<div class="card"><h3>Owner &amp; stay</h3><div class="table"><table><tbody>${row("Owner",b.client_name)}${row("Phone",b.phone)}${row("Email",b.email)}${row("Check-in time",b.check_in_time)}${row("Check-out time",b.check_out_time)}${trip("🚗 Pickup",tr.pick)}${trip("🚗 Drop-off",tr.drop)}
+    ${(b.lines||[]).map(l=>row(l.label,M(l.amt))).join("")}${row("Total",M(b.total))}${Number(b.platform_fee)>0?row(srcName(b.source)+" fee",M(b.platform_fee)):""}${row("Received",M(b.paid))}${row("Owing",M(Math.max(b.balance,0)))}${row("Notes",b.notes)}${row("House rules ticked",Array.isArray(b.rules_accepted)?b.rules_accepted.length+" rules":"")}</tbody></table></div>
+    ${(pays||[]).length?`<h3>Payments</h3><div class="table"><table><tbody>${pays.map(p=>`<tr><td>${D(p.date_paid)}</td><td>${esc(p.method)}</td><td class="num">${M(p.amount)}</td><td><span class="pill ${p.status==="confirmed"?"ok":p.status==="rejected"?"bad":""}">${esc(p.status)}</span></td></tr>`).join("")}</tbody></table></div>`:""}
+    ${ph?`<a class="btn honey" style="width:fit-content" target="_blank" rel="noopener" href="https://wa.me/${ph}">💬 WhatsApp ${esc(String(b.client_name||"").split(" ")[0])}</a>`:""}</div>`;
+  $("ovDet").hidden=false;
+}
+
+/* payments to check */
+async function loadClaims(){ if(!B) return;
+  const {data,error}=await sb.from("payments").select("*, booking:bookings(ref,client_name,dog_names,total,paid,balance)").eq("business_id",B.id).eq("status","claimed").order("created_at");
+  if(error) return; $("claimCount").textContent=data.length;
+  $("payList").innerHTML=data.length?data.map(p=>`<div class="card" data-id="${p.id}"><div class="actions" style="justify-content:space-between"><div><b style="font-size:1.3rem">${M(p.amount)}</b> <span class="pill">${esc(p.method)}</span><br>
+    <b>${esc(p.ref)}</b> · ${esc(p.payer_name||"")} ${esc(p.payer_phone||"")}<br><span class="muted">Paid ${D(p.date_paid)} · booking total ${M(p.booking?.total)} · owing ${M(p.booking?.balance)}</span></div>
+    <div class="actions">${p.proof_path?`<button class="btn ghost small" data-proof="${esc(p.proof_path)}">View proof</button>`:""}<label>Amount received<input type="number" step="any" value="${p.amount}" data-amt style="width:120px"></label>
+    <button class="btn primary" data-ok>Money received – confirm</button><button class="btn ghost" data-no>Not received</button></div></div><p class="msg" data-out></p></div>`).join("")
+    :'<div class="card"><p class="muted">Nothing to check.</p></div>';
+  $("payList").querySelectorAll("[data-proof]").forEach(x=>x.onclick=async()=>{ const w=open("","_blank"); const {data:u,error}=await sb.storage.from("proofs").createSignedUrl(x.dataset.proof,300); if(error){ w&&w.close(); return msg(error.message,true); } if(w) w.location=u.signedUrl; });
+  $("payList").querySelectorAll("[data-id]").forEach(card=>{ const go=async dec=>{ card.querySelectorAll("button").forEach(b=>b.disabled=true);
+      const {data:r,error}=await sb.rpc("app_decide_payment",{p_payment:card.dataset.id,p_amount:Number(card.querySelector("[data-amt]").value)||null,p_decision:dec});
+      card.querySelector("[data-out]").textContent=error?error.message:dec==="confirm"?`Confirmed. ${Number(r.balance)>0?"Still owing "+M(r.balance):"Paid in full."}`:"Marked as not received.";
+      $("claimCount").textContent=Math.max(0,Number($("claimCount").textContent)-1); loadBookings(); };
+    card.querySelector("[data-ok]").onclick=()=>go("confirm"); card.querySelector("[data-no]").onclick=()=>go("reject"); });
+}
+
+/* photos */
+let phB=null;
+function openPh(id){ phB=BK.find(b=>b.id===id); if(!phB) return; $("phTitle").textContent="📷 "+(phB.dog_names||""); $("phSub").textContent=phB.ref; $("phDay").value=today(); $("phMsg").textContent="";
+  const link=new URL("./",location.href).href+`?b=${B.slug}&photos=${phB.photo_token}`, ph=waDigits(phB.phone,S.dial_code);
+  $("phWa").href=`https://wa.me/${ph}?text=${encodeURIComponent(`Hi ${String(phB.client_name||"").split(" ")[0]}! Here are today's photos of ${phB.dog_names} at ${B.name} 🐾 ${link}`)}`; $("ovPh").hidden=false; listPh(); }
+async function listPh(){ const {data}=await sb.from("photos").select("*").eq("booking_id",phB.id).order("taken_on",{ascending:false});
+  const url=p=>sb.storage.from("photos").getPublicUrl(p.path).data.publicUrl;
+  $("phList").innerHTML=(data||[]).map(p=>`<figure style="margin:0"><img src="${esc(url(p))}" alt=""><figcaption class="muted">${D(p.taken_on)} ${esc(p.caption||"")}</figcaption><button class="btn ghost small" data-del="${p.id}" data-path="${esc(p.path)}">Remove</button></figure>`).join("")||'<p class="muted">No photos yet.</p>';
+  $("phList").querySelectorAll("[data-del]").forEach(x=>x.onclick=async()=>{ await sb.storage.from("photos").remove([x.dataset.path]); await sb.from("photos").delete().eq("id",x.dataset.del); listPh(); }); }
+function shrink(file,max){ return new Promise((ok,no)=>{ const img=new Image(); img.onload=()=>{ const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement("canvas"); c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height); c.toBlob(b=>b?ok(b):no(new Error("Could not read a photo")),"image/jpeg",.82); URL.revokeObjectURL(img.src); }; img.onerror=()=>no(new Error(file.name+" is not a photo")); img.src=URL.createObjectURL(file); }); }
+$("phUp").onclick=async()=>{ const files=[...$("phFiles").files]; if(!files.length) return; busy($("phUp"),true); let n=0;
+  try{ for(const f of files){ $("phMsg").textContent=`Uploading ${n+1} of ${files.length}…`; const blob=await shrink(f,1600), path=`${B.id}/${phB.photo_token}/${Date.now()}-${Math.random().toString(36).slice(2,7)}.jpg`;
+      const up=await sb.storage.from("photos").upload(path,blob,{contentType:"image/jpeg"}); if(up.error) throw up.error;
+      const {error}=await sb.from("photos").insert({business_id:B.id,booking_id:phB.id,path,caption:$("phCap").value.trim()||null,taken_on:$("phDay").value||today()}); if(error) throw error; n++; }
+    $("phMsg").textContent=`${n} photo(s) added – send the link so the owner can see them.`; $("phFiles").value=""; $("phCap").value=""; }
+  catch(e){ $("phMsg").textContent=`Added ${n}; then: ${e.message||e}`; } busy($("phUp"),false); listPh(); };
+
+/* clients */
+async function fetchClients(){ const [{data:c},{data:d}]=await Promise.all([sb.from("clients").select("*").eq("business_id",B.id).order("name"), sb.from("dogs").select("*").eq("business_id",B.id)]);
+  CLIENTS=(c||[]).map(x=>Object.assign(x,{dogs:(d||[]).filter(g=>g.client_id===x.id)})); }
+async function loadClients(){ await fetchClients(); renderClients(); }
+function renderClients(){ const q=$("clSearch").value.trim().toLowerCase();
+  const rows=CLIENTS.filter(c=>!q||`${c.name} ${c.phone} ${c.email} ${c.dogs.map(d=>d.name).join(" ")}`.toLowerCase().includes(q));
+  $("clRows").innerHTML=rows.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.email||"")}</span></td><td>${esc(c.phone||"")}</td><td>${esc(c.dogs.map(d=>d.name+(d.breed?" ("+d.breed+")":"")).join(", "))}</td>
+    <td class="num">${BK.filter(b=>b.client_id===c.id).length}</td><td>${waDigits(c.phone,S.dial_code)?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${waDigits(c.phone,S.dial_code)}">💬</a>`:""}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No clients yet.</td></tr>'; }
+$("clSearch").oninput=renderClients;
+
+/* money */
+async function loadMoney(){ if(!$("mFrom").value){ $("mFrom").value=today().slice(0,8)+"01"; $("mTo").value=today(); }
+  const {data}=await sb.from("payments").select("*, booking:bookings(client_name,source)").eq("business_id",B.id).eq("status","confirmed").gte("date_paid",$("mFrom").value).lte("date_paid",$("mTo").value).order("date_paid");
+  window._pays=data||[]; const by={}; _pays.forEach(p=>by[p.method]=(by[p.method]||0)+Number(p.amount)); const tot=_pays.reduce((s,p)=>s+Number(p.amount),0);
+  const fees=BK.filter(b=>!cancelled(b)&&b.check_in>=$("mFrom").value&&b.check_in<=$("mTo").value).reduce((s,b)=>s+Number(b.platform_fee),0);
+  $("mKpis").innerHTML=`<div class="kpi"><span class="muted">Money received</span><b>${M(tot)}</b></div>`+Object.entries(by).map(([k,v])=>`<div class="kpi"><span class="muted">${esc(k)}</span><b>${M(v)}</b></div>`).join("")+`<div class="kpi"><span class="muted">Platform fees (stays starting in period)</span><b>${M(fees)}</b></div>`;
+  $("mRows").innerHTML=_pays.map(p=>`<tr><td>${D(p.date_paid)}</td><td>${esc(p.ref)}</td><td>${esc(p.booking?.client_name||p.payer_name||"")}</td><td>${esc(p.method)}</td><td class="num">${M(p.amount)}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No payments in this period.</td></tr>'; }
+["mFrom","mTo"].forEach(id=>$(id).onchange=loadMoney);
+function csv(rows,name){ const c=v=>{ v=v==null?"":String(v); return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }; const blob=new Blob(["﻿"+rows.map(r=>r.map(c).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); }
+$("mCsv").onclick=()=>csv([["Date","Reference","Client","Source","Method","Amount","Currency"],..._pays.map(p=>[p.date_paid,p.ref,p.booking?.client_name||p.payer_name,p.booking?.source,p.method,Number(p.amount).toFixed(2),B.currency])],`payments_${$("mFrom").value}_${$("mTo").value}.csv`);
+$("mBkCsv").onclick=()=>csv([["Reference","Source","Platform ref","Client","Phone","Dogs","Type","Check-in","Check-out","Status","Total","Platform fee","Received","Owing","Currency"],
+  ...BK.map(b=>[b.ref,srcName(b.source),b.source_ref,b.client_name,b.phone,b.dog_names,b.booking_type,b.check_in,b.check_out,b.status,b.total,b.platform_fee,b.paid,b.balance,b.currency])],`bookings_${today()}.csv`);
+
+/* share */
+function loadShare(){ const link=new URL("./",location.href).href+"?b="+B.slug; $("shLink").href=link; $("shLink").textContent=link; $("shAdmin").textContent=new URL("admin.html",location.href).href;
+  $("shWa").href="https://wa.me/?text="+encodeURIComponent(`🐾 Book your dog's stay with ${B.name}, pay and see daily photos: ${link}`);
+  const q=qrcode(0,"M"); q.addData(link); q.make(); $("shQr").innerHTML=q.createSvgTag({cellSize:5,margin:2,scalable:true}); }
+$("shCopy").onclick=()=>navigator.clipboard.writeText($("shLink").href).then(()=>toast("Link copied"));
+$("shQrDl").onclick=()=>{ const q=qrcode(0,"M"); q.addData($("shLink").href); q.make(); const a=document.createElement("a"); a.href=q.createDataURL(12,4); a.download=`${B.slug}-booking-qr.gif`; a.click(); };
+
+/* settings */
+function loadSettings(){
+  const s=S, sizes=s.sizes||[], tz=s.transport||{}, h=s.hours||{}, svc=s.services||{};
+  const inp=(n,l,v,ty="text",ex="")=>`<label>${l}<input name="${n}" type="${ty}" value="${esc(v??"")}" ${ex}></label>`;
+  $("setForm").innerHTML=`
+  <fieldset><legend>Your business</legend><div class="row">${inp("name","Business name",B.name)}${inp("tagline","Short line under your name",B.tagline)}${inp("whatsapp","WhatsApp number",B.whatsapp?"+"+B.whatsapp:"","tel")}${inp("phone","Phone shown to clients",B.phone,"tel")}${inp("email","Email",B.email,"email")}${inp("ref_prefix","Reference starts with",B.ref_prefix,"text",'maxlength="6"')}</div>
+    <div class="row"><label>Main colour<input name="color_brand" type="color" value="${esc(B.color_brand||"#5A3216")}"></label><label>Accent colour<input name="color_accent" type="color" value="${esc(B.color_accent||"#D9A03A")}"></label>
+    <label>Logo<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp"></label><input type="hidden" name="logo_url" value="${esc(B.logo_url||"")}"></div>${B.logo_url?`<img src="${esc(B.logo_url)}" alt="" style="max-height:80px;max-width:240px;object-fit:contain">`:""}</fieldset>
+  <fieldset><legend>Country, currency &amp; language</legend><div class="row">
+    <label>Country<select name="country">${COUNTRIES.map(c=>`<option value="${c.code}"${c.code===B.country?" selected":""}>${esc(c.name)}</option>`).join("")}</select></label>
+    ${inp("currency","Currency (ISO code)",B.currency,"text",'maxlength="3"')}${inp("locale","Number & date format",B.locale)}${inp("timezone","Time zone",B.timezone)}
+    <label>Clients' app language (they can change it)<select name="s_language">${Object.entries({en:"English",de:"Deutsch",fr:"Français",es:"Español",nl:"Nederlands",pt:"Português",it:"Italiano",zh:"中文"}).map(([k,v])=>`<option value="${k}"${(s.language||"en")===k?" selected":""}>${v}</option>`).join("")}</select></label>
+    ${inp("s_dial_code","Country calling code",s.dial_code,"text",'inputmode="numeric"')}</div><p class="muted">Changing the country fills in the usual currency, format and time zone – check them before saving.</p></fieldset>
+  <fieldset><legend>Prices (${esc(B.currency)})</legend><div class="table"><table class="sizes"><thead><tr><th>Size name</th><th>Description</th><th class="num">Per night</th><th class="num">Festive night</th><th class="num">Day care full</th><th class="num">Day care half</th></tr></thead><tbody id="szRows">
+    ${sizes.map(z=>`<tr data-k="${esc(z.k)}"><td><input data-f="label" value="${esc(z.label)}"></td><td><input data-f="hint" value="${esc(z.hint||"")}"></td>${["night","festive","full","half"].map(f=>`<td><input type="number" min="0" step="any" data-f="${f}" value="${esc(z[f]??"")}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="row">${inp("s_festive_from","Festive season starts (MM-DD)",s.festive?.from,"text",'placeholder="12-01"')}${inp("s_festive_to","Festive season ends (MM-DD)",s.festive?.to,"text",'placeholder="01-10"')}${inp("s_family_discount","2nd & further dog discount (%)",Math.round((Number(s.family_discount)||0)*100),"number",'min="0" max="100"')}</div>
+    <div class="row"><label class="check"><input type="checkbox" name="svc_nightly"${svc.nightly!==false?" checked":""}> Overnight stays</label><label class="check"><input type="checkbox" name="svc_daycare"${svc.daycare!==false?" checked":""}> Day care</label><label class="check"><input type="checkbox" name="svc_long"${svc.long!==false?" checked":""}> Long stays</label></div>
+    <div class="row">${inp("s_max_dogs","Most dogs at a time (blank = no limit)",s.max_dogs,"number",'min="1"')}${inp("s_max_per_booking","Most dogs in one booking",s.max_per_booking,"number",'min="1" max="10"')}</div></fieldset>
+  <fieldset><legend>Hours (blank = any time)</legend><div class="row">${["checkin_from","checkin_to","checkout_from","checkout_to","daycare_open","daycare_close"].map(k=>inp("h_"+k,k.replace("_"," ").replace("checkin","Check-in").replace("checkout","Check-out").replace("daycare","Day care"),h[k],"time")).join("")}</div></fieldset>
+  <fieldset><legend>Pickup &amp; drop-off (fee per trip)</legend><div class="row">${inp("t_near_area","Nearby area",tz.near?.area,"text",'placeholder="e.g. Pretoria & surrounds"')}${inp("t_near_fee","Nearby fee",tz.near?.fee,"number",'min="0" step="any"')}${inp("t_far_area","Further area",tz.far?.area)}${inp("t_far_fee","Further fee",tz.far?.fee,"number",'min="0" step="any"')}</div>
+    <label class="check"><input type="checkbox" name="s_transport_agreed"${s.transport_agreed?" checked":""}> No fixed areas – clients fill in a fee agreed with me</label></fieldset>
+  <fieldset><legend>House rules &amp; cancellation</legend><label>One rule per line – clients tick each one<textarea name="s_rules" rows="5">${esc((s.rules||[]).join("\n"))}</textarea></label><label>Cancellation policy<textarea name="s_cancellation">${esc(s.cancellation||"")}</textarea></label></fieldset>
+  <fieldset><legend>How clients pay you</legend><label>Bank details shown to clients (name, bank, account, branch / IBAN, SWIFT …)<textarea name="s_bank" rows="4">${esc(s.bank||"")}</textarea></label>
+    <div class="row">${inp("s_pay_link","Online payment link (Yoco, PayPal.me, Stripe, SnapScan …)",s.pay_link,"url",'placeholder="https://"')}${inp("s_pay_label","Pay button wording (optional)",s.pay_label)}</div>
+    <p class="muted">Your link may contain {amount} and {ref}; they are filled in for each booking.</p></fieldset>
+  <fieldset><legend>Booking platforms you also use</legend><label>One per line (shown when you add a booking)<textarea name="s_sources">${esc((s.sources||[]).join("\n"))}</textarea></label></fieldset>
+  <fieldset><legend>Your plan</legend><p>${esc(B.plan==="kennel"?"Kennel":"Home boarder")} · ${B.status==="trial"?"free until "+D(B.trial_until):B.status}${B.paid_until?" · paid until "+D(B.paid_until):""}</p>
+    <div class="actions"><button type="button" class="btn ghost" id="exportAll">Download all my data</button><a class="btn ghost" target="_blank" rel="noopener" href="${APP.support}">Contact Infinity Sparkle Studios</a></div></fieldset>
+  <div class="sticky"><button class="btn primary block" type="submit" id="setSave">Save settings</button></div><p class="msg" id="setMsg"></p>`;
+  const f=$("setForm"); f.elements.country.onchange=()=>{ const c=COUNTRIES.find(x=>x.code===f.elements.country.value); f.elements.currency.value=c.currency; f.elements.locale.value=c.locale; f.elements.timezone.value=c.tz; f.elements.s_dial_code.value=c.dial; };
+  $("logoFile").onchange=async()=>{ const file=$("logoFile").files[0]; if(!file) return; $("setMsg").textContent="Uploading logo…";
+    try{ const blob=await shrink(file,900), path=`${B.id}/logo-${Date.now()}.jpg`, up=await sb.storage.from("logos").upload(path,blob,{contentType:"image/jpeg"}); if(up.error) throw up.error;
+      f.elements.logo_url.value=sb.storage.from("logos").getPublicUrl(path).data.publicUrl; $("setMsg").textContent="Logo uploaded – tap Save settings."; }catch(e){ $("setMsg").textContent=e.message; } };
+  $("exportAll").onclick=async()=>{ const out={business:B}; for(const t of ["clients","dogs","bookings","payments","photos"]){ out[t]=(await sb.from(t).select("*").eq("business_id",B.id)).data; }
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:"application/json"})); a.download=`${B.slug}-all-data-${today()}.json`; a.click(); };
+}
+$("setForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.elements[n]?f.elements[n].value.trim():"", ck=n=>!!(f.elements[n]&&f.elements[n].checked), num=n=>v(n)===""?null:Number(v(n));
+  const sizes=[...$("szRows").children].map(tr=>{ const g=k=>tr.querySelector(`[data-f=${k}]`).value; return {k:tr.dataset.k,label:g("label")||tr.dataset.k,hint:g("hint"),night:Number(g("night"))||0,festive:g("festive")===""?null:Number(g("festive")),full:Number(g("full"))||0,half:Number(g("half"))||0}; });
+  const p={name:v("name"),tagline:v("tagline"),whatsapp:v("whatsapp"),phone:v("phone"),email:v("email"),ref_prefix:v("ref_prefix").toUpperCase(),color_brand:v("color_brand"),color_accent:v("color_accent"),logo_url:v("logo_url"),
+    country:v("country"),currency:v("currency").toUpperCase(),locale:v("locale"),timezone:v("timezone"),
+    settings:{language:v("s_language"),dial_code:v("s_dial_code").replace(/\D/g,""),sizes,festive:{from:v("s_festive_from"),to:v("s_festive_to")},family_discount:(num("s_family_discount")||0)/100,
+      services:{nightly:ck("svc_nightly"),daycare:ck("svc_daycare"),long:ck("svc_long")},max_dogs:num("s_max_dogs"),max_per_booking:num("s_max_per_booking")||6,
+      hours:Object.fromEntries(["checkin_from","checkin_to","checkout_from","checkout_to","daycare_open","daycare_close"].map(k=>[k,v("h_"+k)])),
+      transport:{near:{area:v("t_near_area"),fee:num("t_near_fee")||0},far:{area:v("t_far_area"),fee:num("t_far_fee")||0}},transport_agreed:ck("s_transport_agreed"),
+      rules:v("s_rules").split(/\n/).map(x=>x.trim()).filter(Boolean),cancellation:v("s_cancellation"),bank:f.elements.s_bank.value.trim(),pay_link:v("s_pay_link"),pay_label:v("s_pay_label"),
+      sources:v("s_sources").split(/\n/).map(x=>x.trim()).filter(Boolean)}};
+  if(!/^[A-Z]{3}$/.test(p.currency)) return $("setMsg").textContent="Currency must be a 3-letter code such as ZAR, EUR, GBP, USD, CNY.";
+  try{ new Intl.NumberFormat(p.locale,{style:"currency",currency:p.currency}); Intl.DateTimeFormat(undefined,{timeZone:p.timezone}); }catch(x){ return $("setMsg").textContent="Please check the currency, format and time zone."; }
+  busy($("setSave"),true); const {data,error}=await sb.rpc("app_save_settings",{p_business:B.id,p}); busy($("setSave"),false);
+  if(error) return $("setMsg").textContent="Could not save: "+error.message; await loadBiz(B.id); loadSettings(); $("setMsg").textContent="Saved. Your clients see the changes the next time they open the app."; };
+
+/* platform (Infinity Sparkle Studios) */
+async function loadPlatform(){ const {data:biz}=await sb.from("businesses").select("*").order("created_at",{ascending:false}); const {data:bks}=await sb.from("bookings").select("business_id");
+  const n={}; (bks||[]).forEach(b=>n[b.business_id]=(n[b.business_id]||0)+1);
+  $("plRows").innerHTML=(biz||[]).map(b=>`<tr data-id="${b.id}"><td><b>${esc(b.name)}</b><br><span class="muted">${esc(b.email||"")} · ${esc(b.whatsapp||"")} · <a target="_blank" rel="noopener" href="./?b=${esc(b.slug)}">${esc(b.slug)}</a></span></td><td>${esc(b.country)} · ${esc(b.currency)}</td>
+    <td><select data-f="plan"><option value="home"${b.plan==="home"?" selected":""}>Home</option><option value="kennel"${b.plan==="kennel"?" selected":""}>Kennel</option></select></td>
+    <td><select data-f="status">${["trial","active","paused","closed"].map(s=>`<option${b.status===s?" selected":""}>${s}</option>`).join("")}</select></td>
+    <td><input type="date" data-f="trial_until" value="${b.trial_until||""}"></td><td><input type="date" data-f="paid_until" value="${b.paid_until||""}"></td><td class="num">${n[b.id]||0}</td><td><button class="btn primary small" data-save>Save</button></td></tr>`).join("")||'<tr><td colspan="8" class="muted">No boarders yet.</td></tr>';
+  $("plRows").querySelectorAll("[data-save]").forEach(x=>x.onclick=async()=>{ const tr=x.closest("tr"), g=k=>tr.querySelector(`[data-f=${k}]`).value;
+    const {error}=await sb.rpc("app_admin_update",{p_business:tr.dataset.id,p:{plan:g("plan"),status:g("status"),trial_until:g("trial_until"),paid_until:g("paid_until")}}); toast(error?error.message:"Saved"); }); }
+
+/* install */
+let deferred=null; const installed=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true; $("installBtn").hidden=installed();
+addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferred=e; });
+$("installBtn").onclick=async()=>{ if(deferred){ deferred.prompt(); await deferred.userChoice; deferred=null; return; } toast(/iPhone|iPad/.test(navigator.userAgent)?"Tap Share, then Add to Home Screen.":"Open the browser menu (⋮) and choose Install app or Add to Home screen."); };
+if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>
+</body>
+</html>

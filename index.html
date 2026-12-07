@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5A3216">
+<meta name="description" content="Book a stay for your dog, pay and see daily photos.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Bookings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="core.js"></script>
+<script src="i18n.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="stop" hidden style="text-align:center;align-items:center"></div>
+  <header id="top" hidden>
+    <div class="col" style="gap:4px">
+      <img class="logo" id="logo" alt="" hidden>
+      <h1 id="bizName"></h1>
+      <p class="muted" id="tagline"></p>
+    </div>
+    <div class="col" style="gap:8px;align-items:flex-end">
+      <div class="rates" id="chips"></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="langSel" aria-label="Language" style="width:auto"></select>
+        <button class="btn honey small" id="installBtn" type="button" hidden></button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" id="tabs" hidden>
+    <button role="tab" data-tab="book" aria-selected="true" data-t="book"></button>
+    <button role="tab" data-tab="extend" aria-selected="false" data-t="extend"></button>
+    <button role="tab" data-tab="paid" aria-selected="false" data-t="paid"></button>
+    <button role="tab" data-tab="mine" aria-selected="false" data-t="photos"></button>
+  </nav>
+
+  <!-- BOOK -->
+  <section class="grid" data-panel="book" hidden>
+    <form id="bookForm" novalidate>
+      <fieldset>
+        <legend data-t="stay"></legend>
+        <label><span data-t="type"></span><select id="b-type"></select></label>
+        <div class="cal" id="cal" hidden>
+          <div class="cal-head"><button type="button" class="btn ghost small" id="calPrev">‹</button><b id="calTitle"></b><button type="button" class="btn ghost small" id="calNext">›</button></div>
+          <div class="cal-grid" id="calGrid"></div>
+          <p class="muted" data-t="calHint"></p>
+        </div>
+        <div id="nightBox" class="col">
+          <div class="row">
+            <label><span data-t="checkIn"></span><input id="b-in" type="date"></label>
+            <label><span data-t="checkInTime"></span><input id="b-intime" type="time" value="09:00"></label>
+          </div>
+          <div class="row" id="outRow">
+            <label><span data-t="checkOut"></span><input id="b-out" type="date"></label>
+            <label><span data-t="checkOutTime"></span><input id="b-outtime" type="time" value="16:00"></label>
+          </div>
+        </div>
+        <div id="longBox" class="dog" hidden>
+          <div class="row">
+            <label><span data-t="monthly"></span><input id="l-price" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label><span data-t="months"></span><select id="l-months"></select></label>
+            <label><span data-t="extraDays"></span><input id="l-extra" type="number" min="0" max="29" value="0" inputmode="numeric"></label>
+          </div>
+          <p class="muted" id="longNote"></p>
+        </div>
+        <div id="dayBox" class="dog" hidden>
+          <label><span data-t="dayKind"></span><select id="dc-kind"><option value="full" data-t="fullDay"></option><option value="half" data-t="halfDay"></option></select></label>
+          <div id="dc-days" class="col" style="gap:8px"></div>
+          <button type="button" class="btn ghost" id="dc-add" data-t="addDay"></button>
+          <div class="row">
+            <label><span data-t="dropTime"></span><input id="dc-in" type="time" value="08:00"></label>
+            <label><span data-t="collectTime"></span><input id="dc-out" type="time" value="17:00"></label>
+          </div>
+        </div>
+        <p class="muted" id="hoursNote" hidden></p>
+      </fieldset>
+
+      <fieldset>
+        <legend data-t="dogs"></legend>
+        <div id="dogs" class="col" style="gap:10px"></div>
+        <button type="button" class="btn ghost" id="addDog" data-t="addDog"></button>
+        <p class="muted" id="discTxt" hidden></p>
+      </fieldset>
+
+      <fieldset>
+        <legend data-t="yourDetails"></legend>
+        <div class="row">
+          <label><span data-t="fullName"></span><input id="b-name" autocomplete="name"></label>
+          <label><span data-t="phone"></span><input id="b-phone" type="tel" autocomplete="tel"></label>
+        </div>
+        <p class="muted" data-t="phoneHint"></p>
+        <div class="row">
+          <label><span data-t="email"></span><input id="b-email" type="email" autocomplete="email"></label>
+          <label><span data-t="address"></span><input id="b-address" autocomplete="street-address"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="ecName"></span><input id="b-ecname"></label>
+          <label><span data-t="ecPhone"></span><input id="b-ecphone" type="tel"></label>
+        </div>
+      </fieldset>
+
+      <fieldset id="tripBox" hidden>
+        <legend data-t="transport"></legend>
+        <div class="rates" id="zoneChips"></div>
+        <p class="muted" id="tripIntro"></p>
+        <div id="trips" class="col"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend data-t="rules"></legend>
+        <div id="rulesBox" class="col" style="gap:10px"></div>
+        <p class="muted" id="cancelTxt" hidden></p>
+        <label><span data-t="notes"></span><textarea id="b-notes"></textarea></label>
+        <p class="muted" id="privacyTxt"></p>
+      </fieldset>
+    </form>
+
+    <aside aria-live="polite">
+      <div class="sum-head"><small data-t="summary"></small><div class="total" id="b-total">–</div><div id="b-sub" style="font-size:.9rem;opacity:.9"></div></div>
+      <div class="sum-body">
+        <div id="b-lines" class="col" style="gap:5px"></div>
+        <p class="err" id="b-err" hidden></p>
+        <button type="button" class="btn primary block" id="b-send" data-t="confirm"></button>
+        <div id="b-done" class="col" hidden></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- EXTEND -->
+  <section class="grid" data-panel="extend" hidden>
+    <form class="col" novalidate onsubmit="return false">
+      <fieldset>
+        <legend data-t="extTitle"></legend>
+        <div class="row">
+          <label><span data-t="ref"></span><input id="e-ref" autocapitalize="characters"></label>
+          <label><span data-t="phone"></span><input id="e-phone" type="tel"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="newOut"></span><input id="e-new" type="date"></label>
+          <label><span data-t="newOutTime"></span><input id="e-time" type="time" value="16:00"></label>
+        </div>
+        <label><span data-t="notes"></span><textarea id="e-notes"></textarea></label>
+        <p class="err" id="e-err" hidden></p>
+        <button type="button" class="btn primary" id="e-send" data-t="sendExt"></button>
+        <div id="e-done" hidden></div>
+      </fieldset>
+    </form>
+  </section>
+
+  <!-- I'VE PAID -->
+  <section class="grid" data-panel="paid" hidden>
+    <form class="col" novalidate onsubmit="return false">
+      <fieldset>
+        <legend data-t="paidTitle"></legend>
+        <div class="row">
+          <label><span data-t="ref"></span><input id="p-ref" autocapitalize="characters"></label>
+          <label><span data-t="amount"></span><input id="p-amt" type="number" min="0" step="any" inputmode="decimal"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="fullName"></span><input id="p-name" autocomplete="name"></label>
+          <label><span data-t="phone"></span><input id="p-phone" type="tel"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="datePaid"></span><input id="p-date" type="date"></label>
+          <label><span data-t="method"></span><select id="p-method"><option value="eft" data-t="eft"></option><option value="card" data-t="card"></option><option value="cash" data-t="cash"></option></select></label>
+          <label><span data-t="proof"></span><input id="p-proof" type="file" accept="image/*,application/pdf"></label>
+        </div>
+        <p class="err" id="p-err" hidden></p>
+        <button type="button" class="btn primary" id="p-send" data-t="sendPaid"></button>
+        <div id="p-done" hidden></div>
+      </fieldset>
+      <div class="card" id="payInfo" hidden></div>
+    </form>
+  </section>
+
+  <!-- MY BOOKINGS & PHOTOS -->
+  <section data-panel="mine" class="col" hidden>
+    <div id="myStays" class="col"></div>
+    <form class="card" id="loginForm" novalidate>
+      <h2 data-t="loginTitle"></h2>
+      <p class="muted" data-t="loginText"></p>
+      <div class="row">
+        <label><span data-t="phone"></span><input id="li-phone" type="tel" autocomplete="tel"></label>
+        <label><span data-t="ref"></span><input id="li-ref" autocapitalize="characters"></label>
+      </div>
+      <p class="err" id="li-err" hidden></p>
+      <button class="btn primary" type="submit" id="li-go" data-t="show"></button>
+    </form>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="supabase.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const Q=new URLSearchParams(location.search);
+let SLUG=(Q.get("b")||"").toLowerCase().trim(); try{ if(SLUG) localStorage.setItem("ba-slug",SLUG); else SLUG=localStorage.getItem("ba-slug")||""; }catch(e){}
+const sb=window.supabase.createClient(APP.supabase.url, APP.supabase.key, {auth:{persistSession:false,autoRefreshToken:false}});
+let B=null, S=null, LANG="en", AVAIL=null, calMonth=null, calPick="in";
+const store={ get(k,d){ try{ return JSON.parse(localStorage.getItem("ba-"+SLUG+"-"+k))??d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem("ba-"+SLUG+"-"+k,JSON.stringify(v)); }catch(e){} } };
+
+/* ---------- language ---------- */
+function t(k,vars){ let s=(I18N[LANG]&&I18N[LANG][k])??I18N.en[k]??k; if(vars) for(const [a,b] of Object.entries(vars)) s=s.split("{"+a+"}").join(b); return s; }
+function pickLang(){
+  const want=[Q.get("lang"), store.get("lang",null), ...(navigator.languages||[navigator.language]).map(x=>String(x||"").slice(0,2)), (S&&S.language)||"en"];
+  for(const w of want){ if(w && I18N[w]) return w; } return "en";
+}
+function paintText(){
+  document.documentElement.lang=LANG;
+  document.querySelectorAll("[data-t]").forEach(el=>{ el.textContent=t(el.dataset.t); });
+  $("langSel").innerHTML=Object.entries(I18N).map(([k,v])=>`<option value="${k}"${k===LANG?" selected":""}>${v._name}</option>`).join("");
+}
+$("langSel").onchange=()=>{ LANG=$("langSel").value; store.set("lang",LANG); paintText(); renderAll(); };
+
+/* ---------- formatting in the boarder's currency & the client's language ---------- */
+const M=n=>money(n, B.currency, LANG==="en"?B.locale:LANG);
+const D=s=>fmtDate(s, LANG==="en"?B.locale:LANG);
+function iso(d){ return d.toISOString().slice(0,10); }
+function parse(s){ if(!s) return null; const [y,m,d]=s.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)); }
+function addDays(s,n){ const d=parse(s); d.setUTCDate(d.getUTCDate()+n); return iso(d); }
+function toast(m){ const x=$("toast"); x.textContent=m; x.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>x.hidden=true,3500); }
+function busy(b,on,label){ b.disabled=on; if(on){ b.dataset.l=b.textContent; b.textContent=label||t("saving"); } else if(b.dataset.l) b.textContent=b.dataset.l; }
+const waUrl=(num,text)=>`https://wa.me/${num||""}?text=${encodeURIComponent(text)}`;
+
+/* ---------- start ---------- */
+async function boot(){
+  if(!SLUG){ return stop(t("notFound"), t("notFoundText")); }
+  let r=null; try{ r=(await sb.rpc("app_public",{p_slug:SLUG})).data; store.set("public",r); }catch(e){ r=store.get("public",null); }
+  if(!r||!r.ok){ LANG=pickLang(); return stop(t("notFound"), t("notFoundText")); }
+  B=r; S=r.settings||{}; LANG=pickLang();
+  applyColors(B.colors&&B.colors.brand, B.colors&&B.colors.accent);
+  document.title=B.name; $("bizName").textContent=B.name; $("tagline").textContent=B.tagline||"";
+  if(B.logo){ $("logo").src=B.logo; $("logo").alt=B.name; $("logo").hidden=false; }
+  paintText();
+  if(!B.open){ return stop(t("closed"), t("closedText",{name:B.name}), true); }
+  ["top","tabs"].forEach(id=>$(id).hidden=false); show(location.hash==="#paid"?"paid":location.hash==="#extend"?"extend":"book");
+  setupBook(); renderAll(); loadAvail();
+  const pt=Q.get("photos"); if(pt&&/^[0-9a-f]{24}$/.test(pt)){ remember({token:pt}); show("mine"); }
+  if(Q.get("cardpaid")!==null){ show("paid"); $("p-ref").value=Q.get("cardpaid")||""; $("p-amt").value=Q.get("amt")||""; $("p-method").value="card"; history.replaceState(null,"",location.pathname+"?b="+SLUG); }
+}
+function stop(title,text,withWa){
+  $("stop").hidden=false;
+  $("stop").innerHTML=`<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p>`+(withWa&&B&&B.whatsapp?`<a class="btn primary" href="https://wa.me/${B.whatsapp}">WhatsApp ${esc(B.name)}</a>`:"");
+}
+function show(which){
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===which));
+  document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==which);
+  if(which==="mine") loadMine(); if(which==="paid") renderPayInfo();
+}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+
+/* ---------- prices (the server recalculates – this is only the preview) ---------- */
+const SIZES=()=>(S.sizes||[]).filter(z=>Number(z.night)>0||Number(z.full)>0||Number(z.half)>0);
+const rate=(k,f)=>{ const z=(S.sizes||[]).find(x=>x.k===k); return z?Number(z[f])||0:0; };
+function isFestive(d){ const f=S.festive||{}; if(!f.from||!f.to) return false; const md=iso(d).slice(5); return f.from<=f.to ? md>=f.from&&md<=f.to : md>=f.from||md<=f.to; }
+function priceStay(a,b,sizes){
+  const A=parse(a),Bd=parse(b); if(!A||!Bd||Bd<=A||!sizes.length) return null;
+  let n=0,f=0; for(let d=new Date(A); d<Bd; d.setUTCDate(d.getUTCDate()+1)){ n++; if(isFestive(d)) f++; }
+  const disc=Number(S.family_discount)||0, lines=[]; let tot=0;
+  [...sizes].sort((x,y)=>rate(y,"night")-rate(x,"night")).forEach((k,i)=>{
+    const base=(n-f)*rate(k,"night")+f*(rate(k,"festive")||rate(k,"night"));
+    lines.push({label:`${t("dog")} ${i+1} · ${sizeLabel(k)} · ${t("nights",{n})}`,amt:base}); tot+=base;
+    if(i>0&&disc>0){ const d=Math.round(base*disc*100)/100; lines.push({label:t("discLine",{pct:Math.round(disc*100)}),amt:-d,disc:true}); tot-=d; }
+  });
+  return {nights:n,lines,total:Math.round(tot*100)/100};
+}
+function priceDay(kind,nd,sizes){
+  if(!nd||!sizes.length) return null; const disc=Number(S.family_discount)||0, lines=[]; let tot=0, f=kind==="half"?"half":"full";
+  [...sizes].sort((x,y)=>rate(y,f)-rate(x,f)).forEach((k,i)=>{ const base=nd*rate(k,f);
+    lines.push({label:`${t("dog")} ${i+1} · ${sizeLabel(k)} · ${t("days",{n:nd})}`,amt:base}); tot+=base;
+    if(i>0&&disc>0){ const d=Math.round(base*disc*100)/100; lines.push({label:t("discLine",{pct:Math.round(disc*100)}),amt:-d,disc:true}); tot-=d; } });
+  return {days:nd,lines,total:Math.round(tot*100)/100};
+}
+function sizeLabel(k){ const z=(S.sizes||[]).find(x=>x.k===k); return z?z.label:k; }
+
+/* ---------- booking form ---------- */
+let dogN=0, dayN=0;
+function setupBook(){
+  const svc=S.services||{nightly:true,daycare:true,long:true};
+  $("b-type").innerHTML=["nightly","daycare","long"].filter(k=>svc[k]!==false).map(k=>`<option value="${k}">${t(k)}</option>`).join("");
+  $("l-months").innerHTML=Array.from({length:12},(_,i)=>`<option${i===0?" selected":""}>${i+1}</option>`).join("");
+  const today=B.today||iso(new Date()); ["b-in","b-out","e-new"].forEach(id=>$(id).min=today);
+  if(!$("b-in").value){ const fri=parse(today); fri.setUTCDate(fri.getUTCDate()+((5-fri.getUTCDay()+7)%7||7)); $("b-in").value=iso(fri); $("b-out").value=addDays(iso(fri),2); }
+  if(!$("p-date").value) $("p-date").value=today;
+  if(!$("dogs").children.length) addDog();
+  if(!$("dc-days").children.length) addDay($("b-in").value);
+  const prev=store.get("me",{}); ["name","phone","email","address","ecname","ecphone"].forEach(k=>{ if(prev[k]&&!$("b-"+k).value) $("b-"+k).value=prev[k]; });
+  ["e-phone","li-phone","p-phone"].forEach(id=>{ if(prev.phone&&!$(id).value) $(id).value=prev.phone; }); if(prev.name&&!$("p-name").value) $("p-name").value=prev.name;
+}
+function addDog(){
+  if($("dogs").children.length>=(Number(S.max_per_booking)||6)) return;
+  dogN++; const n=dogN, el=document.createElement("div"); el.className="dog"; el.dataset.n=n;
+  el.innerHTML=`<div style="display:flex;justify-content:space-between"><b class="dogTitle"></b><button type="button" class="linkbtn" data-rm>${esc(t("remove"))}</button></div>
+   <div class="row"><label>${esc(t("name"))}<input id="d${n}-name"></label>
+   <label>${esc(t("size"))}<select id="d${n}-size"><option value="">${esc(t("choose"))}</option>${SIZES().map(z=>`<option value="${esc(z.k)}">${esc(z.label)}${z.hint?" ("+esc(z.hint)+")":""}</option>`).join("")}</select></label></div>
+   <div class="row"><label>${esc(t("breed"))}<input id="d${n}-breed"></label><label>${esc(t("age"))}<input id="d${n}-age" placeholder="${esc(t("agePh"))}"></label>
+   <label>${esc(t("sex"))}<select id="d${n}-sex"><option value="Female">${esc(t("female"))}</option><option value="Male">${esc(t("male"))}</option></select></label>
+   <label>${esc(t("sterilised"))}<select id="d${n}-ster"><option value="Yes">${esc(t("yes"))}</option><option value="No">${esc(t("no"))}</option></select></label></div>
+   <div class="row"><label>${esc(t("social"))}<select id="d${n}-social"><option value="">${esc(t("choose"))}</option>${[1,2,3,4].map(i=>`<option value="${esc(I18N.en["social"+i])}">${esc(t("social"+i))}</option>`).join("")}</select></label>
+   <label>${esc(t("flea"))}<select id="d${n}-flea"><option value="">${esc(t("choose"))}</option>${[1,2].map(i=>`<option value="${esc(I18N.en["flea"+i])}">${esc(t("flea"+i))}</option>`).join("")}</select></label>
+   <label>${esc(t("fleaNote"))}<input id="d${n}-fleanote"></label></div>
+   <label>${esc(t("vacc"))}<input id="d${n}-vacc" type="date"></label>
+   <label>${esc(t("med"))}<textarea id="d${n}-med"></textarea></label>
+   <div class="row"><label>${esc(t("feed"))}<textarea id="d${n}-feed"></textarea></label><label>${esc(t("beh"))}<textarea id="d${n}-beh"></textarea></label></div>`;
+  $("dogs").appendChild(el);
+  el.querySelector("[data-rm]").onclick=()=>{ if($("dogs").children.length>1){ el.remove(); updateBook(); } };
+  el.querySelectorAll("input,select,textarea").forEach(x=>x.addEventListener("input",updateBook));
+  updateBook();
+}
+function dogs(){ return [...$("dogs").children].map(el=>{ const n=el.dataset.n, g=k=>($(`d${n}-${k}`)||{}).value||"";
+  return {name:g("name").trim(),size:g("size"),breed:g("breed"),age:g("age"),sex:g("sex"),ster:g("ster"),social:g("social"),
+    flea:[g("flea"),g("fleanote").trim()].filter(Boolean).join(" – "),vacc:g("vacc"),med:g("med"),feed:g("feed"),beh:g("beh")}; }); }
+function addDay(val){
+  if($("dc-days").children.length>=30) return; dayN++; const r=document.createElement("div"); r.className="row";
+  r.innerHTML=`<label>${esc(t("day"))}<input type="date" min="${B.today}" value="${val||""}"></label>${$("dc-days").children.length?`<button type="button" class="linkbtn" style="justify-self:start">${esc(t("remove"))}</button>`:""}`;
+  $("dc-days").appendChild(r); r.querySelector("input").addEventListener("input",updateBook);
+  const rm=r.querySelector("button"); if(rm) rm.onclick=()=>{ r.remove(); updateBook(); };
+}
+const dcDays=()=>[...new Set([...$("dc-days").querySelectorAll("input")].map(i=>i.value).filter(Boolean))].sort();
+const type=()=>$("b-type").value||"nightly";
+
+/* pickup & drop-off */
+function zones(){ const z=S.transport||{}; return ["near","far"].map(k=>({k,area:(z[k]&&z[k].area)||"",fee:Number(z[k]&&z[k].fee)||0})).filter(x=>x.fee>0&&x.area); }
+function setupTrips(){
+  const Z=zones(), offer=Z.length>0||S.transport_agreed===true; $("tripBox").hidden=!offer; if(!offer) return;
+  $("zoneChips").innerHTML=Z.map(z=>`<span class="rate">${esc(z.area)} <b>${M(z.fee)}</b> ${esc(t("perTrip"))}</span>`).join("");
+  $("tripIntro").textContent=Z.length?t("furtherAway",{name:B.name}):"";
+  const keep={}; document.querySelectorAll("#trips [id]").forEach(x=>keep[x.id]=x.type==="checkbox"?x.checked:x.value);
+  $("trips").innerHTML=["pick","drop"].map(w=>`<label class="check"><input type="checkbox" id="t-${w}"> ${esc(t(w==="pick"?"pickMe":"dropMe"))}</label>
+    <div class="dog" id="t-${w}Box" hidden><div class="row">
+      ${Z.length?`<label>${esc(t("area"))}<select id="t-${w}Zone"><option value="">${esc(t("chooseArea"))}</option>${Z.map(z=>`<option value="${z.k}">${esc(z.area)} – ${M(z.fee)}</option>`).join("")}</select></label>`
+               :`<label>${esc(t("agreedFee",{name:B.name}))}<input id="t-${w}Fee" type="number" min="0" step="any" inputmode="decimal"></label>`}
+      <label>${esc(t(w==="pick"?"pickAddr":"dropAddr"))}<input id="t-${w}Addr" placeholder="${esc(t("sameHome"))}"></label></div>
+      <div class="row"><button type="button" class="btn ghost small" data-pin="${w}">${esc(t("useLocation"))}</button><span class="muted" id="t-${w}Pin"></span></div></div>`).join("");
+  Object.entries(keep).forEach(([id,v])=>{ const x=$(id); if(x){ if(x.type==="checkbox") x.checked=v; else x.value=v; } });
+  $("trips").querySelectorAll("input,select").forEach(x=>{ x.addEventListener("input",updateBook); x.addEventListener("change",updateBook); });
+  $("trips").querySelectorAll("[data-pin]").forEach(b=>b.onclick=()=>usePin(b.dataset.pin));
+}
+const PINS={};
+function usePin(w){
+  if(!navigator.geolocation) return toast("—");
+  navigator.geolocation.getCurrentPosition(p=>{ PINS[w]=`https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
+    $("t-"+w+"Pin").innerHTML=`<a href="${PINS[w]}" target="_blank" rel="noopener">${esc(t("pinAdded"))}</a>`; updateBook(); }, ()=>{}, {enableHighAccuracy:true,timeout:15000});
+}
+function transport(){
+  const out={missing:[],lines:[],sum:0,payload:{}}; if($("tripBox").hidden) return out; const Z=zones(), home=$("b-address").value.trim();
+  ["pick","drop"].forEach(w=>{ const on=$("t-"+w)&&$("t-"+w).checked; if($("t-"+w+"Box")) $("t-"+w+"Box").hidden=!on; if(!on) return;
+    let fee=0; if(Z.length){ const z=Z.find(z=>z.k===$("t-"+w+"Zone").value); if(!z) out.missing.push(t("n_area")); else fee=z.fee; }
+    else { fee=Number($("t-"+w+"Fee").value)||0; if(!fee) out.missing.push(t("n_fee")); }
+    const addr=($("t-"+w+"Addr").value.trim()||home); if(!addr) out.missing.push(t("n_addr"));
+    out.lines.push({label:"🚗 "+t(w==="pick"?"pickLine":"dropLine"),amt:fee}); out.sum+=fee;
+    Object.assign(out.payload,{[w]:true,[w+"Zone"]:Z.length?$("t-"+w+"Zone").value:"",[w+"Fee"]:fee,[w+"Addr"]:[addr,PINS[w]?"📍 "+PINS[w]:""].filter(Boolean).join(" · ")});
+  });
+  return out;
+}
+
+function renderAll(){
+  // re-render wording that depends on language
+  const svc=$("b-type").value; setupBook(); if(svc) $("b-type").value=svc;
+  const dl=dogs(); $("dogs").innerHTML=""; dogN=0; dl.forEach(()=>addDog()); dl.forEach((d,i)=>{ const n=i+1; Object.entries({name:d.name,size:d.size,breed:d.breed,age:d.age,sex:d.sex,ster:d.ster,social:d.social,vacc:d.vacc,med:d.med,feed:d.feed,beh:d.beh}).forEach(([k,v])=>{ const x=$(`d${n}-${k}`); if(x&&v) x.value=v; }); });
+  if(!$("dogs").children.length) addDog();
+  setupTrips(); renderRules(); renderChips();
+  $("longNote").textContent=t("longNote",{name:B.name}); $("privacyTxt").textContent=t("privacy",{name:B.name});
+  $("foot").innerHTML=`${esc(B.name)}${B.phone?" · "+esc(B.phone):""} · ${esc(t("poweredBy"))} <a href="admin.html" style="color:inherit">${esc(APP.maker)}</a>`;
+  const ib=$("installBtn"); ib.textContent="📲 "+t("install"); ib.hidden=isInstalled();
+  updateBook();
+}
+function renderChips(){
+  const z=SIZES(), parts=[];
+  z.forEach(s=>{ if(Number(s.night)>0) parts.push(`<span class="rate">${esc(s.label)} <b>${M(s.night)}</b>${esc(t("perNight"))}</span>`); });
+  if(z.some(s=>Number(s.full)>0)) parts.push(`<span class="rate">${esc(t("dayFrom"))} <b>${M(Math.min(...z.filter(s=>Number(s.half||s.full)>0).map(s=>Number(s.half)||Number(s.full))))}</b></span>`);
+  $("chips").innerHTML=parts.join("");
+  const disc=Number(S.family_discount)||0; $("discTxt").hidden=!disc; $("discTxt").textContent=t("familyDisc",{pct:Math.round(disc*100)});
+}
+function renderRules(){
+  const was=[...$("rulesBox").querySelectorAll("input")].map(x=>x.checked);
+  $("rulesBox").innerHTML=(S.rules||[]).map((r,i)=>`<label class="check"><input type="checkbox"${was[i]?" checked":""}> ${esc(r)}</label>`).join("");
+  $("rulesBox").querySelectorAll("input").forEach(x=>x.addEventListener("change",updateBook));
+  $("cancelTxt").hidden=!S.cancellation; $("cancelTxt").innerHTML=S.cancellation?`<b>${esc(t("cancellation"))}:</b> ${esc(S.cancellation)}`:"";
+}
+
+function current(){
+  const ds=dogs(), sizes=ds.map(d=>d.size).filter(Boolean), tr=transport(), ty=type(); let p=null;
+  if(ty==="daycare") p=priceDay($("dc-kind").value, dcDays().length, sizes);
+  else if(ty==="long"){ const m=Number($("l-price").value)||0, n=Number($("l-months").value)||1, ex=Math.min(29,Math.max(0,parseInt($("l-extra").value)||0));
+    if(m>0) p={lines:[{label:`${t("long").split("(")[0].trim()} · ${n} × ${M(m)}`,amt:m*n}].concat(ex?[{label:`+${t("days",{n:ex})}`,amt:Math.round(ex*m/30*100)/100}]:[]), total:Math.round((m*n+ex*m/30)*100)/100, due:m}; }
+  else p=priceStay($("b-in").value,$("b-out").value,sizes);
+  if(p){ p.lines=p.lines.concat(tr.lines); p.total=Math.round((p.total+tr.sum)*100)/100; if(p.due!=null) p.due+=(tr.payload.pick?tr.payload.pickFee:0); }
+  return {ds,p,tr,ty};
+}
+function missing(c){
+  const m=[]; if(!c.ds.length||c.ds.some(d=>!d.name)) m.push(t("n_dogName")); if(c.ty!=="long"&&c.ds.some(d=>!d.size)) m.push(t("n_dogSize"));
+  if(c.ty==="long"&&!(Number($("l-price").value)>0)) m.push(t("n_monthly"));
+  if(!c.p&&!(c.ty==="long")) m.push(t("n_dates")); if(c.ty==="long"&&!$("b-in").value) m.push(t("n_dates"));
+  if(!$("b-name").value.trim()) m.push(t("n_name")); if(!$("b-phone").value.trim()) m.push(t("n_phone"));
+  m.push(...c.tr.missing);
+  const full=fullDays(c.ds.length); if(full.length) m.push(t("n_full",{d:full.slice(0,3).map(D).join(", ")}));
+  const ticks=[...$("rulesBox").querySelectorAll("input")]; if(ticks.some(x=>!x.checked)) m.push(t("n_rules"));
+  return m;
+}
+function updateBook(){
+  if(!B) return; const ty=type();
+  $("dayBox").hidden=ty!=="daycare"; $("longBox").hidden=ty!=="long"; $("nightBox").hidden=ty==="daycare"; $("outRow").hidden=ty==="long";
+  if(ty==="long"&&$("b-in").value){ const d=parse($("b-in").value); d.setUTCMonth(d.getUTCMonth()+Number($("l-months").value||1)); d.setUTCDate(d.getUTCDate()+(parseInt($("l-extra").value)||0)); $("b-out").value=iso(d); }
+  const h=S.hours||{}, hn=[]; if(ty==="daycare"){ if(h.daycare_open||h.daycare_close) hn.push(`${h.daycare_open||""}–${h.daycare_close||""}`); }
+  else { if(h.checkin_from||h.checkin_to) hn.push(`${t("checkInTime")}: ${h.checkin_from||""}–${h.checkin_to||""}`); if(h.checkout_from||h.checkout_to) hn.push(`${t("checkOutTime")}: ${h.checkout_from||""}–${h.checkout_to||""}`); }
+  $("hoursNote").hidden=!hn.length; $("hoursNote").textContent=hn.join(" · ");
+  const c=current();
+  $("b-lines").innerHTML=c.p?c.p.lines.map(l=>`<div class="line${l.disc?" disc":""}"><span>${esc(l.label)}</span><span>${l.amt<0?"−":""}${M(Math.abs(l.amt))}</span></div>`).join(""):"";
+  $("b-total").textContent=c.p?M(c.p.total):"–";
+  $("b-sub").textContent=c.p?(c.p.nights?t("nights",{n:c.p.nights}):c.p.days?t("days",{n:c.p.days}):"")+(c.p.due!=null?` · ${t("dueNow")} ${M(c.p.due)}`:""):"";
+  const m=missing(c); $("b-err").hidden=!m.length; $("b-err").textContent=m.length?t("stillNeeded")+" "+m.join(", ")+".":"";
+  $("b-send").disabled=!!m.length;
+  if(AVAIL) renderCal();
+}
+["b-type","b-in","b-out","b-intime","b-outtime","l-price","l-months","l-extra","dc-kind","b-name","b-phone","b-address","dc-in","dc-out"].forEach(id=>{ $(id).addEventListener("input",updateBook); $(id).addEventListener("change",updateBook); });
+$("b-in").addEventListener("change",()=>{ if($("b-out").value<=$("b-in").value) $("b-out").value=addDays($("b-in").value,1); updateBook(); });
+$("addDog").onclick=addDog; $("dc-add").onclick=()=>{ addDay(); updateBook(); };
+
+$("b-send").onclick=async()=>{
+  const c=current(); if(missing(c).length) return; const btn=$("b-send"); busy(btn,true);
+  const ty=c.ty, me={name:$("b-name").value.trim(),phone:$("b-phone").value.trim(),email:$("b-email").value.trim(),address:$("b-address").value.trim(),ecname:$("b-ecname").value.trim(),ecphone:$("b-ecphone").value.trim()};
+  const payload=Object.assign({},me,{type:ty,dogs:c.ds,checkIn:$("b-in").value,inTime:ty==="daycare"?$("dc-in").value:$("b-intime").value,checkOut:$("b-out").value,outTime:ty==="daycare"?$("dc-out").value:$("b-outtime").value,
+    daycare:ty==="daycare"?{kind:$("dc-kind").value,days:dcDays()}:null, long:ty==="long"?{monthly:$("l-price").value,months:$("l-months").value,extra:$("l-extra").value}:null,
+    transport:c.tr.payload, rules:S.rules||[], notes:$("b-notes").value.trim(), lang:LANG});
+  const {data:r,error}=await sb.rpc("app_submit_booking",{p_slug:SLUG,p:payload});
+  busy(btn,false);
+  if(error) return toast(error.message);
+  store.set("me",me); remember({token:r.photoToken,ref:r.ref});
+  btn.hidden=true; $("b-err").hidden=true; $("b-total").textContent=M(r.total);
+  const text=[`🐾 ${B.name} – ${t("received").replace(/ 🐾$/,"")}`,`${t("refIs")}: ${r.ref}`,`${me.name} · ${me.phone}`,
+    `${c.ds.map(d=>d.name+(d.breed?" ("+d.breed+")":"")).join(", ")}`, ty==="daycare"?dcDays().map(D).join(", "):`${D($("b-in").value)} → ${D($("b-out").value)}`,`${t("total")}: ${M(r.total)}`].join("\n");
+  doneBlock($("b-done"), r.ref, r.dueNow, text);
+  $("b-done").scrollIntoView({behavior:"smooth",block:"center"});
+};
+function payUrl(ref,amt){
+  const L=S.pay_link||""; if(!/^https:\/\//i.test(L)) return "";
+  try{ const u=new URL(L.replace(/\{amount\}/g,Number(amt).toFixed(2)).replace(/\{amount_cents\}/g,String(Math.round(amt*100))).replace(/\{ref\}/g,encodeURIComponent(ref)));
+    if(/(^|\.)pay\.yoco\.com$/.test(u.hostname)){ u.searchParams.set("amount",Number(amt).toFixed(2)); u.searchParams.set("reference",ref);
+      const back=new URL(location.href); back.search=""; back.hash=""; back.searchParams.set("b",SLUG); back.searchParams.set("cardpaid",ref); back.searchParams.set("amt",Number(amt).toFixed(2)); u.searchParams.set("redirectOnPaymentSuccess",back.toString()); }
+    if(/paypal\.me$/.test(u.hostname)&&!/\/\d/.test(u.pathname)) u.pathname=u.pathname.replace(/\/$/,"")+"/"+Number(amt).toFixed(2)+B.currency;
+    return u.toString(); }catch(e){ return ""; }
+}
+function payHtml(ref,amt){
+  const u=payUrl(ref,amt); let h="";
+  if(u) h+=`<a class="btn honey block" href="${esc(u)}" target="_blank" rel="noopener">${esc(S.pay_label||t("payCard",{amt:M(amt)}))}</a>`;
+  if(S.bank) h+=`<div class="note"><b>${esc(t("bankTitle"))}</b><br>${esc(S.bank).replace(/\n/g,"<br>")}<br><b>${esc(t("useRef",{ref}))}</b></div>`;
+  return h;
+}
+function doneBlock(el,ref,due,waText){
+  el.hidden=false;
+  el.innerHTML=`<h3>${esc(t("received"))}</h3><p class="muted">${esc(t("refIs"))}: <b><code>${esc(ref)}</code></b><br>${esc(t("afterNote"))}</p>
+    <p style="margin:0"><b>${esc(t("dueNow"))}: ${M(due)}</b></p>${payHtml(ref,due)}
+    <button type="button" class="btn ghost block" data-paid>${esc(t("tellPaid",{name:B.name}))}</button>
+    ${B.whatsapp&&waText?`<a class="btn ghost block" target="_blank" rel="noopener" href="${esc(waUrl(B.whatsapp,waText))}">💬 ${esc(t("sendWa"))}</a>`:""}
+    ${isInstalled()?"":`<div class="note"><b>${esc(t("installTitle"))}</b><br>${esc(t("installText"))}</div><button type="button" class="btn honey block" data-install>📲 ${esc(t("install"))}</button>`}`;
+  el.querySelector("[data-paid]").onclick=()=>{ $("p-ref").value=ref; $("p-amt").value=due; show("paid"); window.scrollTo({top:0,behavior:"smooth"}); };
+  const ib=el.querySelector("[data-install]"); if(ib) ib.onclick=()=>$("installBtn").click();
+}
+
+/* ---------- availability calendar (counts only) ---------- */
+async function loadAvail(){
+  try{ const {data}=await sb.rpc("app_availability",{p_slug:SLUG,p_from:null,p_days:180}); if(!data||!data.capacity) return;
+    AVAIL={cap:data.capacity,from:data.from,days:Object.fromEntries((data.days||[]).map(x=>[x.d,x.dogs]))}; calMonth=String(data.from).slice(0,7); $("cal").hidden=false; renderCal(); updateBook(); }catch(e){}
+}
+const left=d=>AVAIL&&(d in AVAIL.days)?AVAIL.cap-AVAIL.days[d]:null;
+function stayDays(){ const ty=type(); if(ty==="daycare") return dcDays(); const a=$("b-in").value,b=$("b-out").value; if(!a||!b||b<=a) return []; const o=[]; for(let d=a; d<b; d=addDays(d,1)) o.push(d); return o; }
+function fullDays(n){ return stayDays().filter(d=>{ const l=left(d); return l!==null&&l<Math.max(n,1); }); }
+function renderCal(){
+  if(!AVAIL) return; const [y,m]=calMonth.split("-").map(Number), first=new Date(Date.UTC(y,m-1,1)), nd=new Date(Date.UTC(y,m,0)).getUTCDate();
+  $("calTitle").textContent=first.toLocaleDateString(LANG==="en"?B.locale:LANG,{month:"long",year:"numeric",timeZone:"UTC"});
+  const sel=new Set(stayDays()), need=Math.max(dogs().length,1);
+  let h=[1,2,3,4,5,6,7].map(i=>`<div class="cal-dow">${new Date(Date.UTC(2024,0,i)).toLocaleDateString(LANG==="en"?B.locale:LANG,{weekday:"narrow",timeZone:"UTC"})}</div>`).join("");
+  for(let i=0;i<(first.getUTCDay()+6)%7;i++) h+='<div class="cal-day blank"></div>';
+  for(let n=1;n<=nd;n++){ const d=`${calMonth}-${String(n).padStart(2,"0")}`, l=left(d); let cls=l===null?"past":l<need?"full":l<=Math.max(2,Math.ceil(AVAIL.cap*.25))?"few":"";
+    h+=`<button type="button" class="cal-day ${cls}${sel.has(d)?" sel":""}" data-d="${d}" ${cls==="past"||cls==="full"?"disabled":""}>${n}${l!==null?`<small>${l<=0?esc(t("fullUp")):esc(t("left",{n:l}))}</small>`:""}</button>`; }
+  $("calGrid").innerHTML=h;
+}
+$("calGrid").addEventListener("click",e=>{ const b=e.target.closest("[data-d]"); if(!b||b.disabled) return; const d=b.dataset.d, ty=type();
+  if(ty==="daycare"){ if(!dcDays().includes(d)){ const empty=[...$("dc-days").querySelectorAll("input")].find(i=>!i.value); if(empty) empty.value=d; else addDay(d); } }
+  else if(ty==="long") $("b-in").value=d;
+  else if(calPick==="out"&&d>$("b-in").value){ $("b-out").value=d; calPick="in"; } else { $("b-in").value=d; $("b-out").value=addDays(d,1); calPick="out"; }
+  updateBook(); });
+function moveCal(k){ const [y,m]=calMonth.split("-").map(Number); calMonth=iso(new Date(Date.UTC(y,m-1+k,1))).slice(0,7); renderCal(); }
+$("calPrev").onclick=()=>moveCal(-1); $("calNext").onclick=()=>moveCal(1);
+
+/* ---------- extend ---------- */
+$("e-send").onclick=async()=>{
+  const btn=$("e-send"), err=$("e-err"); err.hidden=true; busy(btn,true);
+  const {data:r,error}=await sb.rpc("app_submit_extension",{p_slug:SLUG,p:{ref:$("e-ref").value.trim(),phone:$("e-phone").value.trim(),newOut:$("e-new").value,time:$("e-time").value,notes:$("e-notes").value.trim()}});
+  busy(btn,false); if(error){ err.hidden=false; err.textContent=error.message; return; }
+  btn.hidden=true; $("e-done").hidden=false;
+  $("e-done").innerHTML=`<p class="note">${esc(t("extDone",{name:B.name}))}</p><p class="muted">${esc(t("refIs"))}: <b>${esc(r.ref)}</b> · ${esc(t("total"))} ${M(r.total)}</p>`;
+};
+
+/* ---------- I've paid ---------- */
+function renderPayInfo(){ const h=S.bank?`<b>${esc(t("bankTitle"))}</b><p class="muted" style="white-space:pre-line">${esc(S.bank)}</p>`:""; $("payInfo").hidden=!h; $("payInfo").innerHTML=h; }
+$("p-send").onclick=async()=>{
+  const btn=$("p-send"), err=$("p-err"); err.hidden=true; busy(btn,true);
+  try{
+    let proofPath=null; const f=$("p-proof").files[0];
+    if(f){ if(f.size>6*1024*1024) throw new Error("Max 6 MB"); const ext=(f.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,5);
+      proofPath=`${B.id}/${crypto.randomUUID?crypto.randomUUID():Date.now()}.${ext}`;
+      const up=await sb.storage.from("proofs").upload(proofPath,f,{contentType:f.type||undefined}); if(up.error) throw up.error; }
+    const {error}=await sb.rpc("app_submit_payment",{p_slug:SLUG,p:{ref:$("p-ref").value.trim(),amount:$("p-amt").value,name:$("p-name").value.trim(),phone:$("p-phone").value.trim(),datePaid:$("p-date").value,method:$("p-method").value,proofPath}});
+    if(error) throw error;
+    btn.hidden=true; $("p-done").hidden=false; $("p-done").innerHTML=`<p class="note">${esc(t("paidDone",{name:B.name}))}</p>`;
+  }catch(e){ err.hidden=false; err.textContent=e.message||String(e); }
+  busy(btn,false);
+};
+
+/* ---------- my bookings & daily photos ---------- */
+function remember(s){ if(!s||!s.token) return; const l=store.get("stays",[]).filter(x=>x.token!==s.token); l.unshift(s); store.set("stays",l.slice(0,20)); }
+$("loginForm").onsubmit=async e=>{ e.preventDefault(); const err=$("li-err"); err.hidden=true; const btn=$("li-go"); busy(btn,true,"…");
+  const {data:r,error}=await sb.rpc("app_client_login",{p_slug:SLUG,p_phone:$("li-phone").value.trim(),p_ref:$("li-ref").value.trim()}); busy(btn,false);
+  if(error||!r||!r.ok){ err.hidden=false; err.textContent=(r&&r.error)||(error&&error.message)||"—"; return; }
+  store.set("list",r.stays); r.stays.slice().reverse().forEach(s=>remember({token:s.token,ref:s.ref})); loadMine(); };
+async function loadMine(){
+  const box=$("myStays"), list=store.get("list",[]), stays=store.get("stays",[]);
+  let h=list.length?`<div class="card"><h2>${esc(t("photos").replace("📷 ",""))}</h2><div class="table"><table><tbody>${list.map(x=>`<tr><td><b>${esc(x.dogs||"")}</b><br><span class="muted">${esc(x.ref)}</span></td><td>${D(x.checkIn)}${x.checkOut&&x.checkOut!==x.checkIn?" – "+D(x.checkOut):""}</td><td class="num">${Number(x.balance)>0?esc(t("balance"))+" "+M(x.balance):`<span class="pill ok">${esc(t("paidInFull"))}</span>`}</td></tr>`).join("")}</tbody></table></div></div>`:"";
+  box.innerHTML=h+stays.map((s,i)=>`<div class="card" id="st${i}"><p class="muted">…</p></div>`).join("");
+  stays.forEach(async (s,i)=>{ const el=$("st"+i); try{ const {data:d}=await sb.rpc("app_booking_photos",{p_token:s.token});
+    if(!d||!d.ok){ el.remove(); return; }
+    const by={}; (d.photos||[]).forEach(p=>(by[p.day]=by[p.day]||[]).push(p)); const days=Object.keys(by).sort().reverse();
+    const url=p=>`${APP.supabase.url}/storage/v1/object/public/photos/${p.path}`;
+    const today=B.today, yest=addDays(B.today,-1);
+    el.innerHTML=`<h2>${esc(d.dogs||"")} 🐾</h2><p class="muted">${esc(d.ref)} · ${D(d.checkIn)}${d.checkOut?" – "+D(d.checkOut):""}</p>`+
+      (days.length?days.map(day=>`<p class="muted" style="font-weight:700">${day===today?esc(t("today")):day===yest?esc(t("yesterday")):D(day)}</p><div class="pics">${by[day].map(p=>`<figure style="margin:0"><a href="${esc(url(p))}" target="_blank" rel="noopener"><img src="${esc(url(p))}" alt="" loading="lazy"></a>${p.caption?`<figcaption class="muted">${esc(p.caption)}</figcaption>`:""}</figure>`).join("")}</div>`).join("")
+        :`<p class="muted">${esc(t("noPhotos"))}</p>`);
+  }catch(e){ el.innerHTML='<p class="muted">—</p>'; } });
+}
+
+/* ---------- install ---------- */
+let deferred=null; const isInstalled=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferred=e; });
+$("installBtn").onclick=async()=>{ if(deferred){ deferred.prompt(); await deferred.userChoice; deferred=null; return; }
+  toast(/iPhone|iPad|iPod/.test(navigator.userAgent)?t("installIos"):t("installOther")); };
+if("serviceWorker" in navigator) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+boot();
+</script>
+</body>
+</html>
