@@ -44,6 +44,22 @@
   <section class="grid" data-panel="book" hidden>
     <form id="bookForm" novalidate>
       <fieldset>
+        <legend data-t="yourDetails"></legend>
+        <div class="row">
+          <label><span data-t="fullName"></span><input id="b-name" autocomplete="name"></label>
+          <label><span data-t="phone"></span><input id="b-phone" type="tel" autocomplete="tel"></label>
+        </div>
+        <p class="muted" data-t="phoneHint"></p>
+        <div class="row">
+          <label><span data-t="email"></span><input id="b-email" type="email" autocomplete="email"></label>
+          <label><span data-t="address"></span><input id="b-address" autocomplete="street-address"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="ecName"></span><input id="b-ecname"></label>
+          <label><span data-t="ecPhone"></span><input id="b-ecphone" type="tel"></label>
+        </div>
+      </fieldset>
+      <fieldset>
         <legend data-t="stay"></legend>
         <label><span data-t="type"></span><select id="b-type"></select></label>
         <div class="cal" id="cal" hidden>
@@ -81,29 +97,8 @@
         <p class="muted" id="hoursNote" hidden></p>
       </fieldset>
 
-      <fieldset>
-        <legend data-t="dogs"></legend>
-        <div id="dogs" class="col" style="gap:10px"></div>
-        <button type="button" class="btn ghost" id="addDog" data-t="addDog"></button>
-        <p class="muted" id="discTxt" hidden></p>
-      </fieldset>
 
-      <fieldset>
-        <legend data-t="yourDetails"></legend>
-        <div class="row">
-          <label><span data-t="fullName"></span><input id="b-name" autocomplete="name"></label>
-          <label><span data-t="phone"></span><input id="b-phone" type="tel" autocomplete="tel"></label>
-        </div>
-        <p class="muted" data-t="phoneHint"></p>
-        <div class="row">
-          <label><span data-t="email"></span><input id="b-email" type="email" autocomplete="email"></label>
-          <label><span data-t="address"></span><input id="b-address" autocomplete="street-address"></label>
-        </div>
-        <div class="row">
-          <label><span data-t="ecName"></span><input id="b-ecname"></label>
-          <label><span data-t="ecPhone"></span><input id="b-ecphone" type="tel"></label>
-        </div>
-      </fieldset>
+
 
       <fieldset id="tripBox" hidden>
         <legend data-t="transport"></legend>
@@ -111,7 +106,12 @@
         <p class="muted" id="tripIntro"></p>
         <div id="trips" class="col"></div>
       </fieldset>
-
+      <fieldset>
+        <legend data-t="dogs"></legend>
+        <div id="dogs" class="col" style="gap:10px"></div>
+        <button type="button" class="btn ghost" id="addDog" data-t="addDog"></button>
+        <p class="muted" id="discTxt" hidden></p>
+      </fieldset>
       <fieldset>
         <legend data-t="rules"></legend>
         <div id="rulesBox" class="col" style="gap:10px"></div>
@@ -438,11 +438,29 @@ $("b-send").onclick=async()=>{
   if(error) return toast(error.message);
   store.set("me",me); remember({token:r.photoToken,ref:r.ref});
   btn.hidden=true; $("b-err").hidden=true; $("b-total").textContent=M(r.total);
-  const text=[`🐾 ${B.name} – ${t("received").replace(/ 🐾$/,"")}`,`${t("refIs")}: ${r.ref}`,`${me.name} · ${me.phone}`,
-    `${c.ds.map(d=>d.name+(d.breed?" ("+d.breed+")":"")).join(", ")}`, ty==="daycare"?dcDays().map(D).join(", "):`${D($("b-in").value)} → ${D($("b-out").value)}`,`${t("total")}: ${M(r.total)}`].join("\n");
+  const text=bookText(r,c,me,ty);
   doneBlock($("b-done"), r.ref, r.dueNow, text);
   $("b-done").scrollIntoView({behavior:"smooth",block:"center"});
 };
+/* the full booking, as the boarder receives it on WhatsApp (same details as the original app) */
+function bookText(r,c,me,ty){
+  const L=[`🐾 NEW BOOKING – ${B.name}`,`Ref: ${r.ref}`,``,`Owner: ${me.name}`,`Phone: ${me.phone}`];
+  if(me.email) L.push(`Email: ${me.email}`); if(me.address) L.push(`Address: ${me.address}`); if(me.ecname||me.ecphone) L.push(`Emergency: ${me.ecname} ${me.ecphone}`);
+  L.push(``);
+  if(ty==="daycare") L.push(`DAY CARE – ${$("dc-kind").value==="half"?"Half day":"Full day"}`,`Days: ${dcDays().map(D).join("; ")}`,`Drop-off ${$("dc-in").value} · Collection ${$("dc-out").value}`);
+  else L.push(`Check-in: ${D($("b-in").value)} ${$("b-intime").value}`,`Check-out: ${D($("b-out").value)} ${ty==="long"?"":$("b-outtime").value}`);
+  const tp=c.tr.payload; if(tp.pick) L.push(`🚗 PICKUP at check-in from: ${tp.pickAddr} (${M(tp.pickFee)})`); if(tp.drop) L.push(`🚗 DROP-OFF at check-out to: ${tp.dropAddr} (${M(tp.dropFee)})`);
+  L.push(``);
+  c.ds.forEach((d,i)=>{ L.push(`Dog ${i+1}: ${d.name} (${sizeLabel(d.size)}${d.breed?", "+d.breed:""}${d.age?", "+d.age:""}, ${d.sex}, sterilised: ${d.ster})`);
+    if(d.social) L.push(`  With other dogs: ${d.social}`); if(d.flea) L.push(`  Flea & tick: ${d.flea}`); if(d.vacc) L.push(`  Last vaccination: ${D(d.vacc)}`);
+    if(d.med) L.push(`  Medical: ${d.med}`); if(d.feed) L.push(`  Feeding: ${d.feed}`); if(d.beh) L.push(`  Behaviour: ${d.beh}`); });
+  L.push(``); if(ty==="long") L.push(`STAY TYPE: Long stay – agreed ${M($("l-price").value)} per month (all dogs)`);
+  (r.lines||c.p.lines).forEach(l=>L.push(`${l.label}: ${Number(l.amt)<0?"-":""}${M(Math.abs(l.amt))}`));
+  L.push(`TOTAL: ${M(r.total)}`); if(ty==="long") L.push(`DUE NOW: ${M(r.dueNow)}`);
+  if($("b-notes").value.trim()) L.push(``,`Notes: ${$("b-notes").value.trim()}`);
+  L.push(``,`✔ House rules accepted (${(S.rules||[]).length})`);
+  return L.join("\n");
+}
 function payUrl(ref,amt){
   const L=S.pay_link||""; if(!/^https:\/\//i.test(L)) return "";
   try{ const u=new URL(L.replace(/\{amount\}/g,Number(amt).toFixed(2)).replace(/\{amount_cents\}/g,String(Math.round(amt*100))).replace(/\{ref\}/g,encodeURIComponent(ref)));
@@ -463,9 +481,11 @@ function doneBlock(el,ref,due,waText){
     <p style="margin:0"><b>${esc(t("dueNow"))}: ${M(due)}</b></p>${payHtml(ref,due)}
     <button type="button" class="btn ghost block" data-paid>${esc(t("tellPaid",{name:B.name}))}</button>
     ${B.whatsapp&&waText?`<a class="btn ghost block" target="_blank" rel="noopener" href="${esc(waUrl(B.whatsapp,waText))}">💬 ${esc(t("sendWa"))}</a>`:""}
+    ${waText?`<button type="button" class="btn ghost block" data-copy>📋 ${esc(t("copyBooking"))}</button>`:""}
     ${isInstalled()?"":`<div class="note"><b>${esc(t("installTitle"))}</b><br>${esc(t("installText"))}</div><button type="button" class="btn honey block" data-install>📲 ${esc(t("install"))}</button>`}`;
   el.querySelector("[data-paid]").onclick=()=>{ $("p-ref").value=ref; $("p-amt").value=due; show("paid"); window.scrollTo({top:0,behavior:"smooth"}); };
   const ib=el.querySelector("[data-install]"); if(ib) ib.onclick=()=>$("installBtn").click();
+  const cp=el.querySelector("[data-copy]"); if(cp) cp.onclick=()=>navigator.clipboard.writeText(waText).then(()=>toast("✓")).catch(()=>{});
 }
 
 /* ---------- availability calendar (counts only) ---------- */

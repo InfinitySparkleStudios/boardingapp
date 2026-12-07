@@ -82,6 +82,7 @@ td .btn{margin:2px 0}
       <button data-tab="today" aria-selected="true">Today</button>
       <button data-tab="calendar">Calendar</button>
       <button data-tab="bookings">Bookings</button>
+      <button data-tab="long">Long stays</button>
       <button data-tab="payments">Payments to check<span class="badge" id="claimCount">0</span></button>
       <button data-tab="clients">Clients</button>
       <button data-tab="money">Money</button>
@@ -112,6 +113,21 @@ td .btn{margin:2px 0}
         <label>Search<input id="bkSearch" placeholder="name, dog or reference"></label>
       </div>
       <div class="table"><table><thead><tr><th>Ref</th><th>Client &amp; dogs</th><th>Stay</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Owing</th><th>Status</th><th></th></tr></thead><tbody id="bkRows"></tbody></table></div>
+    </section>
+
+    <section data-panel="long" class="col" hidden>
+      <p class="muted">Dogs on a monthly long stay. Each month: create the invoice, check it, send it on WhatsApp (with your Pay Now link), and record the payment when it comes in. Clients can also tap “I've paid” with the invoice number.</p>
+      <div class="actions"><button class="btn ghost small" id="lsPrev">‹</button><b id="lsTitle" style="min-width:150px;text-align:center"></b><button class="btn ghost small" id="lsNext">›</button><span class="muted">Invoices for this month</span></div>
+      <div id="lsList" class="col"></div>
+      <details class="card" id="lsBox"><summary style="font-weight:700;cursor:pointer" id="lsFormTitle">+ Add a long stay</summary>
+        <form id="lsForm" class="col" style="margin-top:10px" novalidate>
+          <input type="hidden" name="id">
+          <div class="row"><label>Client's name<input name="name" required maxlength="100"></label><label>WhatsApp number<input name="phone" type="tel" maxlength="40"></label><label>Email (optional)<input name="email" type="email" maxlength="120"></label></div>
+          <div class="row"><label>Dogs' names<input name="dogs" required maxlength="200" placeholder="e.g. Fudgy, Oreo"></label><label>Number of dogs<input name="count" type="number" min="1" max="10" value="1"></label><label><span>Monthly amount (<span class="cur"></span>)</span><input name="monthly" type="number" min="1" step="any" required></label></div>
+          <div class="row"><label>Long stay started<input name="start" type="date"></label><label>Pays by day of the month<input name="dueDay" type="number" min="1" max="28" value="1"></label><label>Notes (optional)<input name="notes" maxlength="500"></label></div>
+          <div class="actions"><button class="btn primary" type="submit" id="lsSave">Save long stay</button><button class="btn ghost" type="button" id="lsCancel">Cancel</button></div>
+        </form>
+      </details>
     </section>
 
     <section data-panel="payments" class="col" hidden>
@@ -218,6 +234,13 @@ td .btn{margin:2px 0}
   <div id="detBody" class="col"></div>
 </div></div>
 
+<div class="overlay" id="ovInv" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><div><h2>Check the invoice</h2><p class="muted" id="invSub"></p></div><button class="btn ghost small" data-close>Close</button></div>
+  <p class="muted">This is what goes on WhatsApp. You can change the wording here; to change the amount use “✏️ Correct this invoice” so your books match.</p>
+  <textarea id="invText" style="min-height:300px"></textarea>
+  <div class="actions"><a class="btn primary" id="invWa" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn ghost" id="invCopy" type="button">Copy text</button></div>
+</div></div>
+
 <div class="overlay" id="ovPh" hidden><div class="card" role="dialog" aria-modal="true">
   <div class="actions" style="justify-content:space-between"><div><h2 id="phTitle"></h2><p class="muted" id="phSub"></p></div><button class="btn ghost small" data-close>Close</button></div>
   <div class="row"><label>Photos<input type="file" id="phFiles" accept="image/*" multiple></label><label>Day<input type="date" id="phDay"></label></div>
@@ -303,7 +326,7 @@ async function loadBiz(id){
 function refresh(){ loadBookings(); loadClaims(); }
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 function tab(w){ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===w)); document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==w);
-  ({calendar:loadCal,clients:loadClients,money:loadMoney,share:loadShare,settings:loadSettings,platform:loadPlatform,today:renderToday,payments:loadClaims})[w]?.(); }
+  ({long:loadLongs,calendar:loadCal,clients:loadClients,money:loadMoney,share:loadShare,settings:loadSettings,platform:loadPlatform,today:renderToday,payments:loadClaims})[w]?.(); }
 
 /* ================= bookings ================= */
 async function loadBookings(){
@@ -426,7 +449,7 @@ $("paySave").onclick=async()=>{ const a=Number($("payAmt").value); if(!(a>0)){ $
   if(error){ busy($("paySave"),false); $("payMsg").textContent=error.message; return; }
   const ph=waDigits(payB.phone,S.dial_code), txt=`🐾 ${B.name}: thank you! We received ${M(a)} for ${payB.ref}.${Number(data.balance)>0?" Still owing: "+M(data.balance)+".":" Paid in full."}`;
   $("payMsg").innerHTML=`<span class="pill ok">Recorded ${M(a)}</span> ${Number(data.balance)>0?"Owing "+M(data.balance):"Paid in full"}. `+(ph&&payB.source==="direct"?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(txt)}">Send receipt on WhatsApp</a>`:"");
-  loadBookings(); };
+  loadBookings(); if(!$("lsList").closest("[hidden]")) loadLongs(); };
 
 /* booking details with the things to watch flagged */
 const ageNote=a=>{ const t=String(a||"").toLowerCase(), n=parseFloat(t.replace(",",".")); if(!t||!isFinite(n)) return ""; if(/month|week|maand|mois|mes|monat|月|周/.test(t)||n<1) return "Puppy"; if(n>=8) return "Senior"; return ""; };
@@ -565,6 +588,87 @@ $("setForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.el
   try{ new Intl.NumberFormat(p.locale,{style:"currency",currency:p.currency}); Intl.DateTimeFormat(undefined,{timeZone:p.timezone}); }catch(x){ return $("setMsg").textContent="Please check the currency, format and time zone."; }
   busy($("setSave"),true); const {data,error}=await sb.rpc("app_save_settings",{p_business:B.id,p}); busy($("setSave"),false);
   if(error) return $("setMsg").textContent="Could not save: "+error.message; await loadBiz(B.id); loadSettings(); $("setMsg").textContent="Saved. Your clients see the changes the next time they open the app."; };
+
+
+/* ================= long stays: monthly invoices with a Pay Now link ================= */
+let lsMonth=null, LS=[], LSINV={};
+const monthName=m=>new Date(m+"-01T00:00:00Z").toLocaleDateString(B.locale,{month:"long",year:"numeric",timeZone:"UTC"});
+const ord=n=>n+((n%100>=11&&n%100<=13)?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"));
+function payNowLink(ref,amount){
+  const L=S.pay_link||""; if(!/^https:\/\//i.test(L)) return "";
+  try{ const u=new URL(L.replace(/\{amount\}/g,Number(amount).toFixed(2)).replace(/\{amount_cents\}/g,String(Math.round(amount*100))).replace(/\{ref\}/g,encodeURIComponent(ref)));
+    if(/(^|\.)pay\.yoco\.com$/.test(u.hostname)){ u.searchParams.set("amount",Number(amount).toFixed(2)); u.searchParams.set("reference",ref); }
+    if(/(^|\.)snapscan\.io$/.test(u.hostname)){ u.searchParams.set("id",ref); u.searchParams.set("amount",String(Math.round(amount*100))); }
+    if(/paypal\.me$/.test(u.hostname)&&!/\/\d/.test(u.pathname)) u.pathname=u.pathname.replace(/\/$/,"")+"/"+Number(amount).toFixed(2)+B.currency;
+    return u.toString(); }catch(e){ return L; }
+}
+const invNote=inv=>{ const m=String(inv&&inv.notes||"").match(/Note: (.*)$/); return m?m[1]:""; };
+async function loadLongs(){
+  if(!lsMonth){ const t=today(); lsMonth=(Number(t.slice(8))>=15?addDays(t.slice(0,8)+"28",5):t).slice(0,7); }
+  const [{data:ls},{data:inv}]=await Promise.all([sb.from("long_stays").select("*").eq("business_id",B.id).order("client_name"),
+    sb.from("bookings").select("id,ref,total,paid,balance,status,notes,long_stay_id").eq("business_id",B.id).eq("invoice_month",lsMonth+"-01").not("long_stay_id","is",null)]);
+  LS=ls||[]; LSINV=Object.fromEntries((inv||[]).map(r=>[r.long_stay_id,r])); renderLongs();
+}
+function renderLongs(){
+  $("lsTitle").textContent=monthName(lsMonth); const end=lsMonth+"-31";
+  const shown=LS.filter(x=>x.start_date<=end&&(x.active||(x.end_date&&x.end_date>=lsMonth+"-01")));
+  $("lsList").innerHTML=shown.map(x=>{ const inv=LSINV[x.id], paid=inv&&Number(inv.balance)<=0, due=`${lsMonth}-${String(x.due_day).padStart(2,"0")}`;
+    return `<div class="card" data-ls="${x.id}"><div class="actions" style="justify-content:space-between"><div><b>${esc(x.client_name)}</b>${x.active?"":' <span class="pill bad">stopped</span>'}<br>
+      <span class="muted">${esc(x.dog_names)} (${x.dog_count} dog${x.dog_count>1?"s":""}) · ${M(x.monthly)} a month · pays by the ${ord(x.due_day)}</span></div><b style="font-size:1.4rem">${M(inv?inv.total:x.monthly)}</b></div>
+      ${inv?`<p class="muted"><b><code>${esc(inv.ref)}</code></b> · <span class="pill ${paid?"ok":""}">${paid?"Paid":"Invoiced – due "+D(due)}</span>${!paid&&Number(inv.paid)>0?" · "+M(inv.balance)+" outstanding":""}${invNote(inv)?" · Note: "+esc(invNote(inv)):""}</p>`
+           :`<p class="muted">No invoice for ${monthName(lsMonth)} yet · due ${D(due)}</p>`}
+      <div class="actions">${!inv?`<label><span>Amount (${esc(B.currency)})</span><input type="number" min="1" step="any" value="${x.monthly}" data-amt></label><button class="btn primary" data-create>Create invoice</button>`
+           :`<button class="btn ${paid?"ghost":"primary"}" data-send>${paid?"Send again":"Check & send on WhatsApp"}</button>`}
+        ${inv&&!paid?`<button class="btn honey" data-paylong>💰 Payment received</button>`:""}
+        <button class="btn ghost" data-ledit>Edit</button><button class="btn ghost" data-ltoggle>${x.active?"Stop long stay":"Restart"}</button></div>
+      ${inv&&!paid?`<details><summary style="cursor:pointer;font-weight:700">✏️ Correct this invoice</summary><div class="actions" style="margin-top:8px">
+        <label><span>Invoice amount (${esc(B.currency)})</span><input type="number" min="1" step="any" value="${Number(inv.total)}" data-fixamt></label>
+        <label style="flex:1;min-width:200px">Note on the invoice (optional)<input maxlength="200" value="${esc(invNote(inv))}" data-fixnote placeholder="e.g. 3 extra days added"></label>
+        <button class="btn primary" data-fix>Save correction</button></div></details>`:""}</div>`; }).join("")||`<div class="card"><p class="muted">No long stays in ${monthName(lsMonth)}. Add one below.</p></div>`;
+}
+function invoiceText(x,inv){
+  const due=`${lsMonth}-${String(x.due_day).padStart(2,"0")}`, owing=Number(inv.paid)>0?Number(inv.balance):Number(inv.total), app=new URL("./",location.href).href+"?b="+B.slug;
+  const L=[`🐾 INVOICE – ${B.name}`,``,`Invoice: ${inv.ref}`,`For: long stay, ${monthName(lsMonth)}`,`Dogs: ${x.dog_names}`,`Amount: ${M(inv.total)}`];
+  if(invNote(inv)) L.push(`Note: ${invNote(inv)}`); if(Number(inv.paid)>0) L.push(`Already paid: ${M(inv.paid)} · Balance: ${M(inv.balance)}`);
+  L.push(`Please pay by: ${D(due)}`,``);
+  const pl=payNowLink(inv.ref,owing); if(pl) L.push(`💳 ${S.pay_label||"Pay Now"}: ${pl}`,``);
+  if(S.bank) L.push(pl?"Or pay by bank transfer:":"Bank transfer:", S.bank, `Reference: ${inv.ref}`);
+  L.push(``,`After paying, tap "I've paid" in the app: ${app}`,``,`Thank you! ${B.name}`);
+  return L.join("\n");
+}
+let invTo="";
+function openInvoice(x,inv){ invTo=waDigits(x.phone,S.dial_code); $("invSub").textContent=`${inv.ref} · ${x.client_name}${invTo?" · +"+invTo:" · no WhatsApp number saved"}`;
+  $("invText").value=invoiceText(x,inv); setInv(); $("ovInv").hidden=false; }
+function setInv(){ $("invWa").href=`https://wa.me/${invTo}?text=${encodeURIComponent($("invText").value)}`; }
+$("invText").addEventListener("input",setInv);
+$("invCopy").onclick=()=>navigator.clipboard.writeText($("invText").value).then(()=>toast("Invoice text copied")).catch(()=>toast("Select the text and copy it"));
+$("lsList").addEventListener("click",async e=>{
+  const card=e.target.closest("[data-ls]"), btn=e.target.closest("button"); if(!card||!btn) return; const x=LS.find(s=>s.id===card.dataset.ls); let inv=LSINV[x.id];
+  if(btn.hasAttribute("data-create")||btn.hasAttribute("data-send")){
+    if(!inv){ btn.disabled=true; const amt=Number(card.querySelector("[data-amt]").value)||null;
+      const {data,error}=await sb.rpc("app_long_invoice",{p_long:x.id,p_month:lsMonth+"-01",p_amount:amt}); btn.disabled=false;
+      if(error) return msg("Could not create the invoice: "+error.message,true);
+      inv={id:data.id,ref:data.ref,total:data.amount,paid:data.paid,balance:data.balance,notes:data.notes,long_stay_id:x.id}; LSINV[x.id]=inv; renderLongs(); loadBookings(); }
+    openInvoice(x,inv); return; }
+  if(btn.hasAttribute("data-fix")){ const amt=Number(card.querySelector("[data-fixamt]").value), note=card.querySelector("[data-fixnote]").value.trim(); if(!(amt>0)) return msg("Fill in the invoice amount.",true);
+    btn.disabled=true; const {data,error}=await sb.rpc("app_long_invoice_fix",{p_booking:inv.id,p_amount:amt,p_note:note||null}); btn.disabled=false;
+    if(error) return msg("Could not correct the invoice: "+error.message,true);
+    Object.assign(inv,{total:data.amount,paid:data.paid,balance:data.balance,notes:data.note?"Monthly long-stay invoice · Note: "+data.note:"Monthly long-stay invoice"});
+    msg(`${inv.ref} corrected to ${M(data.amount)} – send it again so the client has the right amount.`); renderLongs(); loadBookings(); return; }
+  if(btn.hasAttribute("data-paylong")){ await loadBookings(); openPay(inv.id); return; }
+  if(btn.hasAttribute("data-ledit")){ const f=$("lsForm"), v=(n,val)=>f.elements[n].value=val??""; v("id",x.id); v("name",x.client_name); v("phone",x.phone); v("email",x.email); v("dogs",x.dog_names); v("count",x.dog_count);
+    v("monthly",x.monthly); v("start",x.start_date); v("dueDay",x.due_day); v("notes",x.notes); $("lsFormTitle").textContent="Edit "+x.client_name; $("lsBox").open=true; $("lsBox").scrollIntoView({behavior:"smooth"}); return; }
+  if(btn.hasAttribute("data-ltoggle")){ if(!confirm(x.active?`Stop ${x.client_name}'s long stay? No more invoices are made; past invoices stay.`:`Restart ${x.client_name}'s long stay?`)) return;
+    const {error}=await sb.rpc("app_save_long_stay",{p_business:B.id,p:{id:x.id,name:x.client_name,phone:x.phone,email:x.email,dogs:x.dog_names,count:x.dog_count,monthly:x.monthly,start:x.start_date,dueDay:x.due_day,notes:x.notes,active:!x.active}});
+    if(error) return msg(error.message,true); loadLongs(); }
+});
+$("lsForm").onsubmit=async e=>{ e.preventDefault(); const p=Object.fromEntries(new FormData(e.target)); busy($("lsSave"),true);
+  const {error}=await sb.rpc("app_save_long_stay",{p_business:B.id,p}); busy($("lsSave"),false); if(error) return msg("Could not save: "+error.message,true);
+  msg("Long stay saved."); lsReset(); loadLongs(); };
+function lsReset(){ $("lsForm").reset(); $("lsForm").elements.id.value=""; $("lsFormTitle").textContent="+ Add a long stay"; $("lsBox").open=false; }
+$("lsCancel").onclick=lsReset;
+const lsGo=k=>{ const [y,m]=lsMonth.split("-").map(Number); lsMonth=new Date(Date.UTC(y,m-1+k,1)).toISOString().slice(0,7); loadLongs(); };
+$("lsPrev").onclick=()=>lsGo(-1); $("lsNext").onclick=()=>lsGo(1);
 
 /* platform (Infinity Sparkle Studios) */
 async function loadPlatform(){ const {data:biz}=await sb.from("businesses").select("*").order("created_at",{ascending:false}); const {data:bks}=await sb.from("bookings").select("business_id");
