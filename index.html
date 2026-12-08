@@ -84,6 +84,7 @@
             <label><span data-t="extraDays"></span><input id="l-extra" type="number" min="0" max="29" value="0" inputmode="numeric"></label>
           </div>
           <p class="muted" id="longNote"></p>
+          <div id="careBox" class="col" style="gap:8px" hidden></div>
         </div>
         <div id="dayBox" class="dog" hidden>
           <label><span data-t="dayKind"></span><select id="dc-kind"><option value="full" data-t="fullDay"></option><option value="half" data-t="halfDay"></option></select></label>
@@ -130,6 +131,21 @@
         <div id="b-done" class="col" hidden></div>
       </div>
     </aside>
+  </section>
+
+  <!-- LONG STAY: owner completes details (link from the boarder) -->
+  <section data-panel="ls" class="col" hidden>
+    <div class="card"><h2 id="lsTitle"></h2><p class="muted" id="lsIntro"></p></div>
+    <fieldset><legend data-t="yourDetails"></legend>
+      <div class="row"><label><span data-t="phone"></span><input id="ls-phone" type="tel"></label><label><span data-t="email"></span><input id="ls-email" type="email"></label></div>
+      <div class="row"><label><span data-t="address"></span><input id="ls-address"></label><label><span data-t="ecName"></span><input id="ls-ecname"></label><label><span data-t="ecPhone"></span><input id="ls-ecphone" type="tel"></label></div>
+    </fieldset>
+    <fieldset><legend data-t="dogs"></legend><div id="lsDogs" class="col" style="gap:10px"></div><button type="button" class="btn ghost" id="lsAddDog" data-t="addDog"></button></fieldset>
+    <fieldset id="lsCareBox" hidden></fieldset>
+    <fieldset><legend data-t="rules"></legend><div id="lsRules" class="col" style="gap:10px"></div></fieldset>
+    <p class="err" id="ls-err" hidden></p>
+    <button type="button" class="btn primary" id="ls-save" data-t="lsSave"></button>
+    <div id="ls-done" hidden></div>
   </section>
 
   <!-- EXTEND -->
@@ -219,7 +235,7 @@ function paintText(){
   document.querySelectorAll("[data-t]").forEach(el=>{ el.textContent=t(el.dataset.t); });
   $("langSel").innerHTML=Object.entries(I18N).map(([k,v])=>`<option value="${k}"${k===LANG?" selected":""}>${v._name}</option>`).join("");
 }
-$("langSel").onchange=()=>{ LANG=$("langSel").value; store.set("lang",LANG); paintText(); renderAll(); };
+$("langSel").onchange=()=>{ LANG=$("langSel").value; store.set("lang",LANG); paintText(); renderAll(); renderLongStayPage(); renderPayInfo(); };
 
 /* ---------- formatting in the boarder's currency & the client's language ---------- */
 const M=n=>money(n, B.currency, LANG==="en"?B.locale:LANG);
@@ -245,6 +261,7 @@ async function boot(){
   if(!B.open){ return stop(t("closed"), t("closedText",{name:B.name}), true); }
   ["top","tabs"].forEach(id=>$(id).hidden=false); show(location.hash==="#paid"?"paid":location.hash==="#extend"?"extend":"book");
   setupBook(); renderAll(); loadAvail();
+  const lt=Q.get("ls"); if(lt&&/^[0-9a-f]{24}$/.test(lt)) openLongStayPage(lt);
   const pt=Q.get("photos"); if(pt&&/^[0-9a-f]{24}$/.test(pt)){ remember({token:pt}); show("mine"); }
   if(Q.get("cardpaid")!==null){ show("paid"); $("p-ref").value=Q.get("cardpaid")||""; $("p-amt").value=Q.get("amt")||""; $("p-method").value="card"; history.replaceState(null,"",location.pathname+"?b="+SLUG); }
 }
@@ -297,8 +314,9 @@ function setupBook(){
   const prev=store.get("me",{}); ["name","phone","email","address","ecname","ecphone"].forEach(k=>{ if(prev[k]&&!$("b-"+k).value) $("b-"+k).value=prev[k]; });
   ["e-phone","li-phone","p-phone"].forEach(id=>{ if(prev.phone&&!$(id).value) $(id).value=prev.phone; }); if(prev.name&&!$("p-name").value) $("p-name").value=prev.name;
 }
-function addDog(){
-  if($("dogs").children.length>=(Number(S.max_per_booking)||6)) return;
+function addDog(box,pre){
+  box=box&&box.nodeType?box:$("dogs");
+  if(box.children.length>=(Number(S.max_per_booking)||6)) return;
   dogN++; const n=dogN, el=document.createElement("div"); el.className="dog"; el.dataset.n=n;
   el.innerHTML=`<div style="display:flex;justify-content:space-between"><b class="dogTitle"></b><button type="button" class="linkbtn" data-rm>${esc(t("remove"))}</button></div>
    <div class="row"><label>${esc(t("name"))}<input id="d${n}-name"></label>
@@ -312,12 +330,14 @@ function addDog(){
    <label>${esc(t("vacc"))}<input id="d${n}-vacc" type="date"></label>
    <label>${esc(t("med"))}<textarea id="d${n}-med"></textarea></label>
    <div class="row"><label>${esc(t("feed"))}<textarea id="d${n}-feed"></textarea></label><label>${esc(t("beh"))}<textarea id="d${n}-beh"></textarea></label></div>`;
-  $("dogs").appendChild(el);
-  el.querySelector("[data-rm]").onclick=()=>{ if($("dogs").children.length>1){ el.remove(); updateBook(); } };
+  box.appendChild(el);
+  if(pre) Object.entries({name:pre.name,size:pre.size,breed:pre.breed,age:pre.age,sex:pre.sex,ster:pre.ster,social:pre.social,vacc:pre.vacc,med:pre.med,feed:pre.feed,beh:pre.beh}).forEach(([k,v])=>{ const x=$(`d${n}-${k}`); if(x&&v) x.value=v; });
+  if(pre&&pre.flea){ const [a,...b]=String(pre.flea).split(" – "); const f=$(`d${n}-flea`); if([...f.options].some(o=>o.value===a)) f.value=a; $(`d${n}-fleanote`).value=b.join(" – "); }
+  el.querySelector("[data-rm]").onclick=()=>{ if(box.children.length>1){ el.remove(); updateBook(); } };
   el.querySelectorAll("input,select,textarea").forEach(x=>x.addEventListener("input",updateBook));
   updateBook();
 }
-function dogs(){ return [...$("dogs").children].map(el=>{ const n=el.dataset.n, g=k=>($(`d${n}-${k}`)||{}).value||"";
+function dogs(box){ return [...(box||$("dogs")).children].map(el=>{ const n=el.dataset.n, g=k=>($(`d${n}-${k}`)||{}).value||"";
   return {name:g("name").trim(),size:g("size"),breed:g("breed"),age:g("age"),sex:g("sex"),ster:g("ster"),social:g("social"),
     flea:[g("flea"),g("fleanote").trim()].filter(Boolean).join(" – "),vacc:g("vacc"),med:g("med"),feed:g("feed"),beh:g("beh")}; }); }
 function addDay(val){
@@ -370,6 +390,7 @@ function renderAll(){
   const dl=dogs(); $("dogs").innerHTML=""; dogN=0; dl.forEach(()=>addDog()); dl.forEach((d,i)=>{ const n=i+1; Object.entries({name:d.name,size:d.size,breed:d.breed,age:d.age,sex:d.sex,ster:d.ster,social:d.social,vacc:d.vacc,med:d.med,feed:d.feed,beh:d.beh}).forEach(([k,v])=>{ const x=$(`d${n}-${k}`); if(x&&v) x.value=v; }); });
   if(!$("dogs").children.length) addDog();
   setupTrips(); renderRules(); renderChips();
+  { const was=careChecked($("careBox")); $("careBox").innerHTML=careHtml(was); $("careBox").hidden=!careList().length; }
   $("longNote").textContent=t("longNote",{name:B.name}); $("privacyTxt").textContent=t("privacy",{name:B.name});
   $("foot").innerHTML=`${esc(B.name)}${B.phone?" · "+esc(B.phone):""} · ${esc(t("poweredBy"))} <a href="admin.html" style="color:inherit">${esc(APP.maker)}</a>`;
   const ib=$("installBtn"); ib.textContent="📲 "+t("install"); ib.hidden=isInstalled();
@@ -382,6 +403,11 @@ function renderChips(){
   $("chips").innerHTML=parts.join("");
   const disc=Number(S.family_discount)||0; $("discTxt").hidden=!disc; $("discTxt").textContent=t("familyDisc",{pct:Math.round(disc*100)});
 }
+/* care during a long stay: vaccinations, deworming … – the owner authorises, the boarder adds the cost to the monthly invoice */
+function careList(){ return (S.care_services||[]).filter(c=>c&&c.label); }
+function careHtml(checked){ const L=careList(); if(!L.length) return "";
+  return `<b>${esc(t("careTitle"))}</b><p class="muted" style="margin:0">${esc(t("careText",{name:B.name}))}</p>`+L.map(c=>`<label class="check"><input type="checkbox" data-care="${esc(c.k)}"${(checked||[]).includes(c.k)?" checked":""}> ${esc(c.label)} – ${Number(c.price)>0?M(c.price)+" "+esc(t("perDog")):esc(t("atCost"))}</label>`).join(""); }
+const careChecked=box=>[...box.querySelectorAll("[data-care]")].filter(x=>x.checked).map(x=>x.dataset.care);
 function renderRules(){
   const was=[...$("rulesBox").querySelectorAll("input")].map(x=>x.checked);
   $("rulesBox").innerHTML=(S.rules||[]).map((r,i)=>`<label class="check"><input type="checkbox"${was[i]?" checked":""}> ${esc(r)}</label>`).join("");
@@ -425,14 +451,14 @@ function updateBook(){
 }
 ["b-type","b-in","b-out","b-intime","b-outtime","l-price","l-months","l-extra","dc-kind","b-name","b-phone","b-address","dc-in","dc-out"].forEach(id=>{ $(id).addEventListener("input",updateBook); $(id).addEventListener("change",updateBook); });
 $("b-in").addEventListener("change",()=>{ if($("b-out").value<=$("b-in").value) $("b-out").value=addDays($("b-in").value,1); updateBook(); });
-$("addDog").onclick=addDog; $("dc-add").onclick=()=>{ addDay(); updateBook(); };
+$("addDog").onclick=()=>addDog(); $("dc-add").onclick=()=>{ addDay(); updateBook(); };
 
 $("b-send").onclick=async()=>{
   const c=current(); if(missing(c).length) return; const btn=$("b-send"); busy(btn,true);
   const ty=c.ty, me={name:$("b-name").value.trim(),phone:$("b-phone").value.trim(),email:$("b-email").value.trim(),address:$("b-address").value.trim(),ecname:$("b-ecname").value.trim(),ecphone:$("b-ecphone").value.trim()};
   const payload=Object.assign({},me,{type:ty,dogs:c.ds,checkIn:$("b-in").value,inTime:ty==="daycare"?$("dc-in").value:$("b-intime").value,checkOut:$("b-out").value,outTime:ty==="daycare"?$("dc-out").value:$("b-outtime").value,
     daycare:ty==="daycare"?{kind:$("dc-kind").value,days:dcDays()}:null, long:ty==="long"?{monthly:$("l-price").value,months:$("l-months").value,extra:$("l-extra").value}:null,
-    transport:c.tr.payload, rules:S.rules||[], notes:$("b-notes").value.trim(), lang:LANG});
+    transport:c.tr.payload, rules:S.rules||[], notes:$("b-notes").value.trim(), lang:LANG, care:ty==="long"?careChecked($("careBox")):[]});
   const {data:r,error}=await sb.rpc("app_submit_booking",{p_slug:SLUG,p:payload});
   busy(btn,false);
   if(error) return toast(error.message);
@@ -454,7 +480,7 @@ function bookText(r,c,me,ty){
   c.ds.forEach((d,i)=>{ L.push(`Dog ${i+1}: ${d.name} (${sizeLabel(d.size)}${d.breed?", "+d.breed:""}${d.age?", "+d.age:""}, ${d.sex}, sterilised: ${d.ster})`);
     if(d.social) L.push(`  With other dogs: ${d.social}`); if(d.flea) L.push(`  Flea & tick: ${d.flea}`); if(d.vacc) L.push(`  Last vaccination: ${D(d.vacc)}`);
     if(d.med) L.push(`  Medical: ${d.med}`); if(d.feed) L.push(`  Feeding: ${d.feed}`); if(d.beh) L.push(`  Behaviour: ${d.beh}`); });
-  L.push(``); if(ty==="long") L.push(`STAY TYPE: Long stay – agreed ${M($("l-price").value)} per month (all dogs)`);
+  L.push(``); if(ty==="long"){ L.push(`STAY TYPE: Long stay – agreed ${M($("l-price").value)} per month (all dogs)`); const cc=careChecked($("careBox")); if(cc.length) L.push(`Care authorised: ${careList().filter(x=>cc.includes(x.k)).map(x=>x.label).join(", ")}`); }
   (r.lines||c.p.lines).forEach(l=>L.push(`${l.label}: ${Number(l.amt)<0?"-":""}${M(Math.abs(l.amt))}`));
   L.push(`TOTAL: ${M(r.total)}`); if(ty==="long") L.push(`DUE NOW: ${M(r.dueNow)}`);
   if($("b-notes").value.trim()) L.push(``,`Notes: ${$("b-notes").value.trim()}`);
@@ -469,9 +495,15 @@ function payUrl(ref,amt){
     if(/paypal\.me$/.test(u.hostname)&&!/\/\d/.test(u.pathname)) u.pathname=u.pathname.replace(/\/$/,"")+"/"+Number(amt).toFixed(2)+B.currency;
     return u.toString(); }catch(e){ return ""; }
 }
+const PP_CUR=["AUD","BRL","CAD","CNY","CZK","DKK","EUR","HKD","HUF","ILS","JPY","MYR","MXN","TWD","NZD","NOK","PHP","PLN","GBP","SGD","SEK","CHF","THB","USD"];
+function paypalUrl(amt){ const L=S.paypal||""; if(!/^https:\/\/(www\.)?paypal\.(me|com)\//i.test(L)) return ""; const base=L.replace(/\/+$/,"");
+  return /paypal\.me\//i.test(base)&&PP_CUR.includes(B.currency)&&!/\/\d/.test(base.replace(/^https:\/\/[^/]+/,""))?`${base}/${Number(amt).toFixed(2)}${B.currency}`:base; }
+function payButtons(ref,amt){ let h=""; const u=payUrl(ref,amt), pp=paypalUrl(amt);
+  if(u) h+=`<a class="btn honey block" href="${esc(u)}" target="_blank" rel="noopener">💳 ${esc(S.pay_label?S.pay_label+" – "+M(amt):t("payCard",{amt:M(amt)}))}</a>`;
+  if(pp) h+=`<a class="btn ghost block" href="${esc(pp)}" target="_blank" rel="noopener">🅿️ ${esc(PP_CUR.includes(B.currency)?t("payPaypal",{amt:M(amt)}):t("paypalAny",{amt:M(amt)}))}</a>`;
+  return h; }
 function payHtml(ref,amt){
-  const u=payUrl(ref,amt); let h="";
-  if(u) h+=`<a class="btn honey block" href="${esc(u)}" target="_blank" rel="noopener">${esc(S.pay_label||t("payCard",{amt:M(amt)}))}</a>`;
+  let h=payButtons(ref,amt);
   if(S.bank) h+=`<div class="note"><b>${esc(t("bankTitle"))}</b><br>${esc(S.bank).replace(/\n/g,"<br>")}<br><b>${esc(t("useRef",{ref}))}</b></div>`;
   return h;
 }
@@ -514,6 +546,35 @@ $("calGrid").addEventListener("click",e=>{ const b=e.target.closest("[data-d]");
 function moveCal(k){ const [y,m]=calMonth.split("-").map(Number); calMonth=iso(new Date(Date.UTC(y,m-1+k,1))).slice(0,7); renderCal(); }
 $("calPrev").onclick=()=>moveCal(-1); $("calNext").onclick=()=>moveCal(1);
 
+/* ---------- long stay: the owner fills in their dogs' full details and ticks the care they want ---------- */
+let LSP=null, LST="";
+async function openLongStayPage(tok){
+  LST=tok; show("ls"); const {data:r}=await sb.rpc("app_long_stay_public",{p_slug:SLUG,p_token:tok});
+  if(!r||!r.ok){ $("lsTitle").textContent=t("lsBad",{name:B.name}); $("lsIntro").textContent=""; document.querySelectorAll('[data-panel="ls"] fieldset, #ls-save').forEach(x=>x.hidden=true); return; }
+  LSP=r; renderLongStayPage();
+}
+function renderLongStayPage(){
+  if(!LSP) return; const r=LSP; $("lsTitle").textContent=t("lsTitle",{name:B.name}); $("lsIntro").textContent=`${r.name} · ${r.dogNames} · ${M(r.monthly)} / ${t("months").toLowerCase()} · `+t("lsIntro");
+  if(!$("ls-phone").value) $("ls-phone").value=r.phone||""; if(!$("ls-email").value) $("ls-email").value=r.email||"";
+  const keep=$("lsDogs").children.length?dogs($("lsDogs")):null; $("lsDogs").innerHTML="";
+  const list=keep||(r.dogs&&r.dogs.length?r.dogs:String(r.dogNames||"").split(/\s*(?:,|&| and )\s*/).filter(Boolean).map(n=>({name:n})));
+  list.forEach(d=>addDog($("lsDogs"),d)); if(!list.length) addDog($("lsDogs"));
+  const was=$("lsCareBox").children.length?careChecked($("lsCareBox")):(r.care||[]); $("lsCareBox").innerHTML=careHtml(was); $("lsCareBox").hidden=!careList().length;
+  const ticks=[...$("lsRules").querySelectorAll("input")].map(x=>x.checked);
+  $("lsRules").innerHTML=(S.rules||[]).map((x,i)=>`<label class="check"><input type="checkbox"${ticks[i]?" checked":""}> ${esc(x)}</label>`).join("");
+}
+$("lsAddDog").onclick=()=>addDog($("lsDogs"));
+$("ls-save").onclick=async()=>{
+  const err=$("ls-err"); err.hidden=true; const ds=dogs($("lsDogs"));
+  if(ds.some(d=>!d.name)) { err.hidden=false; err.textContent=t("stillNeeded")+" "+t("n_dogName"); return; }
+  if([...$("lsRules").querySelectorAll("input")].some(x=>!x.checked)){ err.hidden=false; err.textContent=t("stillNeeded")+" "+t("n_rules"); return; }
+  const btn=$("ls-save"); busy(btn,true);
+  const {error}=await sb.rpc("app_long_stay_complete",{p_slug:SLUG,p_token:LST,p:{phone:$("ls-phone").value.trim(),email:$("ls-email").value.trim(),address:$("ls-address").value.trim(),
+    ecname:$("ls-ecname").value.trim(),ecphone:$("ls-ecphone").value.trim(),dogs:ds,care:careChecked($("lsCareBox")),rules:S.rules||[]}});
+  busy(btn,false); if(error){ err.hidden=false; err.textContent=error.message; return; }
+  btn.hidden=true; $("ls-done").hidden=false; $("ls-done").innerHTML=`<p class="note">${esc(t("lsDone",{name:B.name}))}</p>`;
+};
+
 /* ---------- extend ---------- */
 $("e-send").onclick=async()=>{
   const btn=$("e-send"), err=$("e-err"); err.hidden=true; busy(btn,true);
@@ -524,7 +585,11 @@ $("e-send").onclick=async()=>{
 };
 
 /* ---------- I've paid ---------- */
-function renderPayInfo(){ const h=S.bank?`<b>${esc(t("bankTitle"))}</b><p class="muted" style="white-space:pre-line">${esc(S.bank)}</p>`:""; $("payInfo").hidden=!h; $("payInfo").innerHTML=h; }
+function renderPayInfo(){ const ref=$("p-ref").value.trim().toUpperCase(), amt=Number($("p-amt").value)||0;
+  const btn=ref&&amt>0?`<b>${esc(t("payNowTitle"))}</b>`+payButtons(ref,amt):"";
+  const h=btn+(S.bank?`<b>${esc(t("bankTitle"))}</b><p class="muted" style="white-space:pre-line;margin:0">${esc(S.bank)}</p>${ref?`<b>${esc(t("useRef",{ref}))}</b>`:""}`:"");
+  $("payInfo").hidden=!h; $("payInfo").innerHTML=h; }
+["p-ref","p-amt"].forEach(id=>$(id).addEventListener("input",renderPayInfo));
 $("p-send").onclick=async()=>{
   const btn=$("p-send"), err=$("p-err"); err.hidden=true; busy(btn,true);
   try{
@@ -547,7 +612,7 @@ $("loginForm").onsubmit=async e=>{ e.preventDefault(); const err=$("li-err"); er
   store.set("list",r.stays); r.stays.slice().reverse().forEach(s=>remember({token:s.token,ref:s.ref})); loadMine(); };
 async function loadMine(){
   const box=$("myStays"), list=store.get("list",[]), stays=store.get("stays",[]);
-  let h=list.length?`<div class="card"><h2>${esc(t("photos").replace("📷 ",""))}</h2><div class="table"><table><tbody>${list.map(x=>`<tr><td><b>${esc(x.dogs||"")}</b><br><span class="muted">${esc(x.ref)}</span></td><td>${D(x.checkIn)}${x.checkOut&&x.checkOut!==x.checkIn?" – "+D(x.checkOut):""}</td><td class="num">${Number(x.balance)>0?esc(t("balance"))+" "+M(x.balance):`<span class="pill ok">${esc(t("paidInFull"))}</span>`}</td></tr>`).join("")}</tbody></table></div></div>`:"";
+  let h=list.length?`<div class="card"><h2>${esc(t("photos").replace("📷 ",""))}</h2><div class="table"><table><tbody>${list.map(x=>`<tr><td><b>${esc(x.dogs||"")}</b><br><span class="muted">${esc(x.ref)}</span></td><td>${D(x.checkIn)}${x.checkOut&&x.checkOut!==x.checkIn?" – "+D(x.checkOut):""}</td><td class="num">${Number(x.balance)>0?esc(t("balance"))+" "+M(x.balance)+`<div style="min-width:200px;margin-top:6px">${payButtons(x.ref,Number(x.balance))}</div>`:`<span class="pill ok">${esc(t("paidInFull"))}</span>`}</td></tr>`).join("")}</tbody></table></div></div>`:"";
   box.innerHTML=h+stays.map((s,i)=>`<div class="card" id="st${i}"><p class="muted">…</p></div>`).join("");
   stays.forEach(async (s,i)=>{ const el=$("st"+i); try{ const {data:d}=await sb.rpc("app_booking_photos",{p_token:s.token});
     if(!d||!d.ok){ el.remove(); return; }

@@ -224,7 +224,7 @@ td .btn{margin:2px 0}
   <div class="row">
     <label>Amount<input id="payAmt" type="number" min="0" step="any" inputmode="decimal"></label>
     <label>Date received<input id="payDate" type="date"></label>
-    <label>How<select id="payHow"><option value="card">Card / pay link</option><option value="eft">Bank transfer</option><option value="cash">Cash</option><option value="platform">Platform payout (PetBacker, Rover …)</option><option value="other">Other</option></select></label>
+    <label>How<select id="payHow"><option value="card">Card / pay link / PayPal</option><option value="eft">Bank transfer</option><option value="cash">Cash</option><option value="platform">Platform payout (PetBacker, Rover …)</option><option value="other">Other</option></select></label>
   </div>
   <button class="btn primary" id="paySave">Record &amp; confirm</button><p class="msg" id="payMsg"></p>
 </div></div>
@@ -539,6 +539,8 @@ $("shCopy").onclick=()=>navigator.clipboard.writeText($("shLink").href).then(()=
 $("shQrDl").onclick=()=>{ const q=qrcode(0,"M"); q.addData($("shLink").href); q.make(); const a=document.createElement("a"); a.href=q.createDataURL(12,4); a.download=`${B.slug}-booking-qr.gif`; a.click(); };
 
 /* settings */
+const CARE_DEFAULT=[{k:"vacc",label:"Annual vaccinations (vet visit)",price:null},{k:"deworm",label:"Deworming",price:null},{k:"flea",label:"Flea & tick treatment",price:null},{k:"vet",label:"Vet check-up when needed",price:null}];
+function careRows(){ const c=(S.care_services&&S.care_services.length?S.care_services:CARE_DEFAULT).slice(); for(let i=c.length;i<6;i++) c.push({k:"c"+(i+1)+Math.random().toString(36).slice(2,5),label:"",price:null}); return c; }
 function loadSettings(){
   const s=S, sizes=s.sizes||[], tz=s.transport||{}, h=s.hours||{}, svc=s.services||{};
   const inp=(n,l,v,ty="text",ex="")=>`<label>${l}<input name="${n}" type="${ty}" value="${esc(v??"")}" ${ex}></label>`;
@@ -562,7 +564,12 @@ function loadSettings(){
   <fieldset><legend>House rules &amp; cancellation</legend><label>One rule per line – clients tick each one<textarea name="s_rules" rows="5">${esc((s.rules||[]).join("\n"))}</textarea></label><label>Cancellation policy<textarea name="s_cancellation">${esc(s.cancellation||"")}</textarea></label></fieldset>
   <fieldset><legend>How clients pay you</legend><label>Bank details shown to clients (name, bank, account, branch / IBAN, SWIFT …)<textarea name="s_bank" rows="4">${esc(s.bank||"")}</textarea></label>
     <div class="row">${inp("s_pay_link","Online payment link (Yoco, PayPal.me, Stripe, SnapScan …)",s.pay_link,"url",'placeholder="https://"')}${inp("s_pay_label","Pay button wording (optional)",s.pay_label)}</div>
-    <p class="muted">Your link may contain {amount} and {ref}; they are filled in for each booking.</p></fieldset>
+    <p class="muted">Your link may contain {amount} and {ref}; they are filled in for each booking.</p>
+    ${inp("s_paypal","PayPal.me link (optional)",s.paypal,"url",'placeholder="https://paypal.me/yourname"')}
+    <p class="muted">PayPal only accepts some currencies (not ZAR). If yours isn't one of them, clients send the amount themselves in their own currency.</p></fieldset>
+  <fieldset><legend>Care during long stays</legend><p class="muted">Long-stay owners tick what they want you to arrange. You add the cost to that month's invoice when it happens. Leave the price empty for “at cost (vet bill)”.</p>
+    <div class="table"><table><thead><tr><th>Service</th><th class="num">Price per dog</th></tr></thead><tbody id="careRows">
+    ${careRows().map(c=>`<tr data-k="${esc(c.k)}"><td><input data-f="label" value="${esc(c.label)}" maxlength="80"></td><td><input type="number" min="0" step="any" data-f="price" value="${esc(c.price??"")}"></td></tr>`).join("")}</tbody></table></div></fieldset>
   <fieldset><legend>Booking platforms you also use</legend><label>One per line (shown when you add a booking)<textarea name="s_sources">${esc((s.sources||[]).join("\n"))}</textarea></label></fieldset>
   <fieldset><legend>Your plan</legend><p>${esc(B.plan==="kennel"?"Kennel":"Home boarder")} · ${B.status==="trial"?"free until "+D(B.trial_until):B.status}${B.paid_until?" · paid until "+D(B.paid_until):""}</p>
     <div class="actions"><button type="button" class="btn ghost" id="exportAll">Download all my data</button><a class="btn ghost" target="_blank" rel="noopener" href="${APP.support}">Contact Infinity Sparkle Studios</a></div></fieldset>
@@ -583,7 +590,8 @@ $("setForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.el
       hours:Object.fromEntries(["checkin_from","checkin_to","checkout_from","checkout_to","daycare_open","daycare_close"].map(k=>[k,v("h_"+k)])),
       transport:{near:{area:v("t_near_area"),fee:num("t_near_fee")||0},far:{area:v("t_far_area"),fee:num("t_far_fee")||0}},transport_agreed:ck("s_transport_agreed"),
       rules:v("s_rules").split(/\n/).map(x=>x.trim()).filter(Boolean),cancellation:v("s_cancellation"),bank:f.elements.s_bank.value.trim(),pay_link:v("s_pay_link"),pay_label:v("s_pay_label"),
-      sources:v("s_sources").split(/\n/).map(x=>x.trim()).filter(Boolean)}};
+      sources:v("s_sources").split(/\n/).map(x=>x.trim()).filter(Boolean), paypal:v("s_paypal"),
+      care_services:[...$("careRows").children].map(tr=>({k:tr.dataset.k,label:tr.querySelector("[data-f=label]").value.trim(),price:tr.querySelector("[data-f=price]").value===""?null:Number(tr.querySelector("[data-f=price]").value)})).filter(c=>c.label)}};
   if(!/^[A-Z]{3}$/.test(p.currency)) return $("setMsg").textContent="Currency must be a 3-letter code such as ZAR, EUR, GBP, USD, CNY.";
   try{ new Intl.NumberFormat(p.locale,{style:"currency",currency:p.currency}); Intl.DateTimeFormat(undefined,{timeZone:p.timezone}); }catch(x){ return $("setMsg").textContent="Please check the currency, format and time zone."; }
   busy($("setSave"),true); const {data,error}=await sb.rpc("app_save_settings",{p_business:B.id,p}); busy($("setSave"),false);
@@ -594,6 +602,9 @@ $("setForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.el
 let lsMonth=null, LS=[], LSINV={};
 const monthName=m=>new Date(m+"-01T00:00:00Z").toLocaleDateString(B.locale,{month:"long",year:"numeric",timeZone:"UTC"});
 const ord=n=>n+((n%100>=11&&n%100<=13)?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"));
+const PP_CUR=["AUD","BRL","CAD","CNY","CZK","DKK","EUR","HKD","HUF","ILS","JPY","MYR","MXN","TWD","NZD","NOK","PHP","PLN","GBP","SGD","SEK","CHF","THB","USD"];
+function paypalLink(amount){ const L=(S.paypal||"").replace(/\/+$/,""); if(!/^https:\/\/(www\.)?paypal\.(me|com)\//i.test(L)) return "";
+  return /paypal\.me\//i.test(L)&&PP_CUR.includes(B.currency)?`${L}/${Number(amount).toFixed(2)}${B.currency}`:L; }
 function payNowLink(ref,amount){
   const L=S.pay_link||""; if(!/^https:\/\//i.test(L)) return "";
   try{ const u=new URL(L.replace(/\{amount\}/g,Number(amount).toFixed(2)).replace(/\{amount_cents\}/g,String(Math.round(amount*100))).replace(/\{ref\}/g,encodeURIComponent(ref)));
@@ -602,11 +613,13 @@ function payNowLink(ref,amount){
     if(/paypal\.me$/.test(u.hostname)&&!/\/\d/.test(u.pathname)) u.pathname=u.pathname.replace(/\/$/,"")+"/"+Number(amount).toFixed(2)+B.currency;
     return u.toString(); }catch(e){ return L; }
 }
+const careNames=keys=>careRows().filter(c=>(keys||[]).includes(c.k)).map(c=>c.label).join(", ");
+const lsLink=x=>new URL("./",location.href).href+`?b=${B.slug}&ls=${x.token}`;
 const invNote=inv=>{ const m=String(inv&&inv.notes||"").match(/Note: (.*)$/); return m?m[1]:""; };
 async function loadLongs(){
   if(!lsMonth){ const t=today(); lsMonth=(Number(t.slice(8))>=15?addDays(t.slice(0,8)+"28",5):t).slice(0,7); }
   const [{data:ls},{data:inv}]=await Promise.all([sb.from("long_stays").select("*").eq("business_id",B.id).order("client_name"),
-    sb.from("bookings").select("id,ref,total,paid,balance,status,notes,long_stay_id").eq("business_id",B.id).eq("invoice_month",lsMonth+"-01").not("long_stay_id","is",null)]);
+    sb.from("bookings").select("id,ref,total,paid,balance,status,notes,long_stay_id,lines").eq("business_id",B.id).eq("invoice_month",lsMonth+"-01").not("long_stay_id","is",null)]);
   LS=ls||[]; LSINV=Object.fromEntries((inv||[]).map(r=>[r.long_stay_id,r])); renderLongs();
 }
 function renderLongs(){
@@ -615,23 +628,33 @@ function renderLongs(){
   $("lsList").innerHTML=shown.map(x=>{ const inv=LSINV[x.id], paid=inv&&Number(inv.balance)<=0, due=`${lsMonth}-${String(x.due_day).padStart(2,"0")}`;
     return `<div class="card" data-ls="${x.id}"><div class="actions" style="justify-content:space-between"><div><b>${esc(x.client_name)}</b>${x.active?"":' <span class="pill bad">stopped</span>'}<br>
       <span class="muted">${esc(x.dog_names)} (${x.dog_count} dog${x.dog_count>1?"s":""}) · ${M(x.monthly)} a month · pays by the ${ord(x.due_day)}</span></div><b style="font-size:1.4rem">${M(inv?inv.total:x.monthly)}</b></div>
+      <p class="muted">${x.agreed_at?`✅ Owner's details & care choices received ${D(String(x.agreed_at).slice(0,10))}`:"⏳ Owner hasn't filled in the long-stay form yet"}${(x.care||[]).length?" · "+esc("Care authorised: "+careNames(x.care)):""}</p>
       ${inv?`<p class="muted"><b><code>${esc(inv.ref)}</code></b> · <span class="pill ${paid?"ok":""}">${paid?"Paid":"Invoiced – due "+D(due)}</span>${!paid&&Number(inv.paid)>0?" · "+M(inv.balance)+" outstanding":""}${invNote(inv)?" · Note: "+esc(invNote(inv)):""}</p>`
            :`<p class="muted">No invoice for ${monthName(lsMonth)} yet · due ${D(due)}</p>`}
       <div class="actions">${!inv?`<label><span>Amount (${esc(B.currency)})</span><input type="number" min="1" step="any" value="${x.monthly}" data-amt></label><button class="btn primary" data-create>Create invoice</button>`
            :`<button class="btn ${paid?"ghost":"primary"}" data-send>${paid?"Send again":"Check & send on WhatsApp"}</button>`}
         ${inv&&!paid?`<button class="btn honey" data-paylong>💰 Payment received</button>`:""}
-        <button class="btn ghost" data-ledit>Edit</button><button class="btn ghost" data-ltoggle>${x.active?"Stop long stay":"Restart"}</button></div>
+        <button class="btn ghost" data-ldogs>🐶 Dogs &amp; owner form</button><button class="btn ghost" data-ledit>Edit</button><button class="btn ghost" data-ltoggle>${x.active?"Stop long stay":"Restart"}</button></div>
       ${inv&&!paid?`<details><summary style="cursor:pointer;font-weight:700">✏️ Correct this invoice</summary><div class="actions" style="margin-top:8px">
         <label><span>Invoice amount (${esc(B.currency)})</span><input type="number" min="1" step="any" value="${Number(inv.total)}" data-fixamt></label>
         <label style="flex:1;min-width:200px">Note on the invoice (optional)<input maxlength="200" value="${esc(invNote(inv))}" data-fixnote placeholder="e.g. 3 extra days added"></label>
-        <button class="btn primary" data-fix>Save correction</button></div></details>`:""}</div>`; }).join("")||`<div class="card"><p class="muted">No long stays in ${monthName(lsMonth)}. Add one below.</p></div>`;
+        <button class="btn primary" data-fix>Save correction</button></div></details>
+      <details><summary style="cursor:pointer;font-weight:700">➕ Add a care service to this invoice</summary><div class="actions" style="margin-top:8px">
+        <label>Service<select data-csvc>${careRows().filter(c=>c.label).map(c=>`<option value="${esc(c.k)}" data-price="${esc(c.price??"")}"${(x.care||[]).includes(c.k)?"":""}>${esc(c.label)}${(x.care||[]).includes(c.k)?" ✓":""}</option>`).join("")}<option value="other">Other…</option></select></label>
+        <label>Dogs<input type="number" min="1" max="10" value="${x.dog_count}" data-cdogs style="width:80px"></label>
+        <label style="flex:1;min-width:200px">Description on the invoice<input data-clabel maxlength="120"></label>
+        <label><span>Amount (${esc(B.currency)})</span><input type="number" step="any" data-camt></label>
+        <button class="btn primary" data-cadd>Add to invoice</button></div></details>`:""}</div>`; }).join("")||`<div class="card"><p class="muted">No long stays in ${monthName(lsMonth)}. Add one below.</p></div>`;
 }
 function invoiceText(x,inv){
   const due=`${lsMonth}-${String(x.due_day).padStart(2,"0")}`, owing=Number(inv.paid)>0?Number(inv.balance):Number(inv.total), app=new URL("./",location.href).href+"?b="+B.slug;
   const L=[`🐾 INVOICE – ${B.name}`,``,`Invoice: ${inv.ref}`,`For: long stay, ${monthName(lsMonth)}`,`Dogs: ${x.dog_names}`,`Amount: ${M(inv.total)}`];
-  if(invNote(inv)) L.push(`Note: ${invNote(inv)}`); if(Number(inv.paid)>0) L.push(`Already paid: ${M(inv.paid)} · Balance: ${M(inv.balance)}`);
+  if(invNote(inv)) L.push(`Note: ${invNote(inv)}`);
+  const care=(inv.lines||[]).filter(l=>l.care); if(care.length) L.push(`Includes:`,...care.map(l=>`  • ${l.label}: ${M(l.amt)}`));
+  if(Number(inv.paid)>0) L.push(`Already paid: ${M(inv.paid)} · Balance: ${M(inv.balance)}`);
   L.push(`Please pay by: ${D(due)}`,``);
   const pl=payNowLink(inv.ref,owing); if(pl) L.push(`💳 ${S.pay_label||"Pay Now"}: ${pl}`,``);
+  const pp=paypalLink(owing); if(pp) L.push(`🅿️ PayPal: ${pp}`,``);
   if(S.bank) L.push(pl?"Or pay by bank transfer:":"Bank transfer:", S.bank, `Reference: ${inv.ref}`);
   L.push(``,`After paying, tap "I've paid" in the app: ${app}`,``,`Thank you! ${B.name}`);
   return L.join("\n");
@@ -655,6 +678,12 @@ $("lsList").addEventListener("click",async e=>{
     if(error) return msg("Could not correct the invoice: "+error.message,true);
     Object.assign(inv,{total:data.amount,paid:data.paid,balance:data.balance,notes:data.note?"Monthly long-stay invoice · Note: "+data.note:"Monthly long-stay invoice"});
     msg(`${inv.ref} corrected to ${M(data.amount)} – send it again so the client has the right amount.`); renderLongs(); loadBookings(); return; }
+  if(btn.hasAttribute("data-cadd")){ const sel=card.querySelector("[data-csvc]"), lbl=card.querySelector("[data-clabel]").value.trim(), amt=Number(card.querySelector("[data-camt]").value);
+    if(!lbl||!amt) return msg("Fill in the description and amount.",true); btn.disabled=true;
+    const {data,error}=await sb.rpc("app_long_invoice_add",{p_booking:inv.id,p_label:lbl,p_amount:amt}); btn.disabled=false;
+    if(error) return msg("Could not add it: "+error.message,true); Object.assign(inv,{total:data.amount,paid:data.paid,balance:data.balance,lines:data.lines});
+    msg(`Added to ${inv.ref}. New total ${M(data.amount)} – send the invoice again.`); renderLongs(); loadBookings(); return; }
+  if(btn.hasAttribute("data-ldogs")){ openLsDogs(x); return; }
   if(btn.hasAttribute("data-paylong")){ await loadBookings(); openPay(inv.id); return; }
   if(btn.hasAttribute("data-ledit")){ const f=$("lsForm"), v=(n,val)=>f.elements[n].value=val??""; v("id",x.id); v("name",x.client_name); v("phone",x.phone); v("email",x.email); v("dogs",x.dog_names); v("count",x.dog_count);
     v("monthly",x.monthly); v("start",x.start_date); v("dueDay",x.due_day); v("notes",x.notes); $("lsFormTitle").textContent="Edit "+x.client_name; $("lsBox").open=true; $("lsBox").scrollIntoView({behavior:"smooth"}); return; }
@@ -662,9 +691,25 @@ $("lsList").addEventListener("click",async e=>{
     const {error}=await sb.rpc("app_save_long_stay",{p_business:B.id,p:{id:x.id,name:x.client_name,phone:x.phone,email:x.email,dogs:x.dog_names,count:x.dog_count,monthly:x.monthly,start:x.start_date,dueDay:x.due_day,notes:x.notes,active:!x.active}});
     if(error) return msg(error.message,true); loadLongs(); }
 });
+/* care service picker fills description and amount */
+$("lsList").addEventListener("input",e=>{ const card=e.target.closest("[data-ls]"); if(!card||!(e.target.matches("[data-csvc]")||e.target.matches("[data-cdogs]"))) return;
+  const sel=card.querySelector("[data-csvc]"), o=sel.selectedOptions[0], n=Number(card.querySelector("[data-cdogs]").value)||1, pr=Number(o.dataset.price)||0;
+  if(sel.value!=="other"){ card.querySelector("[data-clabel]").value=`${o.textContent.replace(/ ✓$/,"")} – ${n} dog${n>1?"s":""}`; card.querySelector("[data-camt]").value=pr?pr*n:""; } });
+document.addEventListener("toggle",e=>{ const d=e.target; if(d.tagName==="DETAILS"&&d.open&&d.querySelector("[data-csvc]")) d.querySelector("[data-csvc]").dispatchEvent(new Event("input",{bubbles:true})); },true);
+async function openLsDogs(x){
+  const {data:dg}=await sb.from("dogs").select("*").eq("client_id",x.client_id||"00000000-0000-0000-0000-000000000000").order("created_at");
+  const row=(k,v)=>v?`<tr><th style="width:36%">${esc(k)}</th><td>${esc(v)}</td></tr>`:"", ph=waDigits(x.phone,S.dial_code), link=lsLink(x);
+  const txt=`Hi ${String(x.client_name).split(" ")[0]}! Please check ${x.dog_names}'s details for their long stay with ${B.name}, tick the care you'd like us to arrange (vaccinations, deworming …) and accept the house rules: ${link}`;
+  $("detTitle").textContent=`${x.client_name} · long stay`; $("detSub").textContent=`${x.dog_names} · ${M(x.monthly)} a month`;
+  $("detBody").innerHTML=`<div class="card"><h3>Owner's long-stay form</h3><p class="muted">${x.agreed_at?"Filled in on "+D(String(x.agreed_at).slice(0,10))+". Send it again if something changed.":"Send this link so the owner fills in each dog's full details, ticks the care services and accepts your house rules."}</p>
+      <div class="actions">${ph?`<a class="btn honey" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(txt)}">💬 Send on WhatsApp</a>`:""}<button class="btn ghost" id="lsCopyLink">Copy link</button><a class="btn ghost" target="_blank" rel="noopener" href="${esc(link)}">Open the form</a></div>
+      ${(x.care||[]).length?`<p><b>Care authorised:</b> ${esc(careNames(x.care))}</p>`:""}</div>`+
+    ((dg||[]).map(d=>`<div class="card"><h3>${esc(d.name)}</h3><div class="table"><table><tbody>${row("Size",(S.sizes||[]).find(z=>z.k===d.size)?.label||d.size)}${row("Breed",d.breed)}${row("Age",d.age)}${row("Sex",d.sex)}${row("Sterilised",d.sterilised)}${row("Good with other dogs",d.socialised)}${row("Flea & tick",d.flea)}${row("Last vaccination",d.last_vaccination?D(d.last_vaccination):"")}${row("Medical / special care",d.medical)}${row("Feeding",d.feeding)}${row("Behaviour",d.behaviour)}</tbody></table></div></div>`).join("")||'<p class="muted">No dog details yet – send the owner the form above.</p>');
+  $("ovDet").hidden=false; $("lsCopyLink").onclick=()=>navigator.clipboard.writeText(link).then(()=>toast("Link copied"));
+}
 $("lsForm").onsubmit=async e=>{ e.preventDefault(); const p=Object.fromEntries(new FormData(e.target)); busy($("lsSave"),true);
   const {error}=await sb.rpc("app_save_long_stay",{p_business:B.id,p}); busy($("lsSave"),false); if(error) return msg("Could not save: "+error.message,true);
-  msg("Long stay saved."); lsReset(); loadLongs(); };
+  msg("Long stay saved – now send the owner the long-stay form (🐶 Dogs & owner form) so you get each dog's full details."); lsReset(); loadLongs(); };
 function lsReset(){ $("lsForm").reset(); $("lsForm").elements.id.value=""; $("lsFormTitle").textContent="+ Add a long stay"; $("lsBox").open=false; }
 $("lsCancel").onclick=lsReset;
 const lsGo=k=>{ const [y,m]=lsMonth.split("-").map(Number); lsMonth=new Date(Date.UTC(y,m-1+k,1)).toISOString().slice(0,7); loadLongs(); };
