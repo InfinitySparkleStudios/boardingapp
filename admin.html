@@ -94,6 +94,7 @@ td .btn{margin:2px 0}
     <section data-panel="today" class="col">
       <div class="note" id="trialNote" hidden></div>
       <div class="kpis" id="kpis"></div>
+      <div class="card" id="tTripsCard" hidden><h2>🚗 Pickups &amp; drop-offs today</h2><div id="tTrips"></div></div>
       <div class="card"><h2>Arriving today</h2><div id="tArr"></div></div>
       <div class="card"><h2>Going home today</h2><div id="tDep"></div></div>
       <div class="card"><h2>Staying with you now</h2><div id="tNow"></div></div>
@@ -108,7 +109,7 @@ td .btn{margin:2px 0}
     <section data-panel="bookings" class="col" hidden>
       <div class="actions">
         <button class="btn primary" id="addBk">+ Add a booking</button>
-        <label>Show<select id="bkFilter"><option value="upcoming">Upcoming &amp; current</option><option value="unpaid">Money still owing</option><option value="requests">Extension requests</option><option value="all">All</option></select></label>
+        <label>Show<select id="bkFilter"><option value="upcoming">Upcoming &amp; current</option><option value="unpaid">Money still owing</option><option value="requests">Extension requests</option><option value="trips">🚗 Pickups &amp; drop-offs coming up</option><option value="all">All</option></select></label>
         <label>From<select id="bkSource"><option value="">All sources</option></select></label>
         <label>Search<input id="bkSearch" placeholder="name, dog or reference"></label>
       </div>
@@ -357,10 +358,11 @@ function wire(el){
 function renderBookings(){
   const f=$("bkFilter").value, src=$("bkSource").value, q=$("bkSearch").value.trim().toLowerCase(), t=today();
   let rows=BK.filter(b=>{ if(f==="upcoming"&&((b.check_out||b.check_in)<addDays(t,-2)||cancelled(b))) return false; if(f==="unpaid"&&(Number(b.balance)<=0||cancelled(b)||b.status==="requested")) return false;
-    if(f==="requests"&&b.status!=="requested") return false; if(src&&b.source!==src) return false;
+    if(f==="requests"&&b.status!=="requested") return false;
+    if(f==="trips"&&(cancelled(b)||!(b.transport&&(b.transport.pick||b.transport.drop))||(b.check_out||b.check_in)<t)) return false; if(src&&b.source!==src) return false;
     if(q&&!`${b.ref} ${b.client_name} ${b.dog_names} ${b.phone}`.toLowerCase().includes(q)) return false; return true; });
   $("bkRows").innerHTML=rows.length?rows.map(b=>`<tr><td><b>${esc(b.ref)}</b>${b.source!=="direct"?`<br><span class="pill">${esc(srcName(b.source))}</span>`:""}</td>
-    <td>${esc(b.client_name||"")}<br><span class="muted">${esc(b.dog_names||"")}</span></td><td>${esc({nightly:"Night",daycare:"Day care",long:"Long stay",extension:"Extension"}[b.booking_type])}<br><span class="muted">${stayTxt(b)}</span></td>
+    <td>${esc(b.client_name||"")}<br><span class="muted">${esc(b.dog_names||"")}</span></td><td>${esc({nightly:"Night",daycare:"Day care",long:"Long stay",extension:"Extension"}[b.booking_type])}<br><span class="muted">${stayTxt(b)}</span>${tripPills(b)}</td>
     <td class="num">${M(b.total)}${Number(b.platform_fee)>0?`<br><span class="muted">fee −${M(b.platform_fee)}</span>`:""}</td><td class="num">${M(b.paid)}</td><td class="num">${M(Math.max(b.balance,0))}</td>
     <td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join(""):'<tr><td colspan="8" class="muted">No bookings here yet.</td></tr>';
   wire($("bkRows"));
@@ -368,6 +370,28 @@ function renderBookings(){
 ["bkFilter","bkSource","bkSearch"].forEach(id=>$(id).addEventListener("input",renderBookings));
 
 /* today */
+/* pickups & drop-offs: pickup on the check-in day, drop-off on the check-out day (day care: on each day) */
+function tripsOn(d){
+  const out=[];
+  BK.filter(b=>!cancelled(b)&&b.status!=="requested"&&b.transport&&(b.transport.pick||b.transport.drop)).forEach(b=>{
+    const tr=b.transport, dc=b.booking_type==="daycare";
+    if(tr.pick&&(dc?(b.daycare_days||[]).includes(d):b.check_in===d)) out.push({b,kind:"Pickup",time:b.check_in_time,x:tr.pick});
+    if(tr.drop&&(dc?(b.daycare_days||[]).includes(d):b.check_out===d)) out.push({b,kind:"Drop-off",time:b.check_out_time,x:tr.drop});
+  });
+  return out.sort((a,c)=>String(a.time||"99").localeCompare(String(c.time||"99")));
+}
+function tripsHtml(list,empty){
+  if(!list.length) return empty?'<p class="muted">No pickups or drop-offs.</p>':"";
+  const mapUrl=a=>{ const m=String(a||"").match(/https:\/\/\S+/); return m?m[0]:a?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a):""; };
+  return `<div class="table"><table><thead><tr><th>🚗</th><th>Time</th><th>Dogs &amp; owner</th><th>Address</th><th></th></tr></thead><tbody>${list.map(({b,kind,time,x})=>{
+    const addr=String(x.addr||"").replace(/\s*·?\s*📍\s*https:\/\/\S+/,""), m=mapUrl(x.addr), ph=waDigits(b.phone,S.dial_code);
+    return `<tr><td><span class="pill ${kind==="Pickup"?"":"ok"}">${kind}</span></td><td>${esc(time||"–")}</td><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td>
+      <td class="wrap">${esc(addr||"(no address)")}${x.area&&x.area!=="agreed"?`<br><span class="muted">${esc(x.area)}</span>`:""}</td>
+      <td>${m?`<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(m)}">📍 Maps</a>`:""} ${ph?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${ph}">💬</a>`:""}</td></tr>`; }).join("")}</tbody></table></div>`;
+}
+function tripPills(b){ const tr=b.transport||{}, dc=b.booking_type==="daycare", p=[];
+  if(tr.pick) p.push(`🚗 Pickup ${dc?"each day":D(b.check_in)}`); if(tr.drop) p.push(`🚗 Drop-off ${dc?"each day":D(b.check_out)}`);
+  return p.map(x=>`<br><span class="pill">${esc(x)}</span>`).join(""); }
 function renderToday(){
   if(!B) return; const t=today(), live=BK.filter(b=>!cancelled(b)&&b.status!=="requested"&&b.booking_type!=="extension");
   const onDay=(b,d)=>b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<b.check_out;
@@ -376,6 +400,7 @@ function renderToday(){
   $("kpis").innerHTML=`<div class="kpi"><span class="muted">Dogs with you today</span><b>${dogsN(now)}${S.max_dogs?" / "+S.max_dogs:""}</b></div><div class="kpi"><span class="muted">Arriving</span><b>${dogsN(arr)}</b></div>
     <div class="kpi"><span class="muted">Going home</span><b>${dogsN(dep)}</b></div><div class="kpi"><span class="muted">Money still owing</span><b>${M(owing)}</b></div><div class="kpi"><span class="muted">Payments to check</span><b>${$("claimCount").textContent}</b></div>`;
   const list=l=>l.length?`<div class="table"><table><tbody>${l.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${esc(b.check_in===t?(b.check_in_time||""):(b.check_out_time||""))}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">None.</p>';
+  const tt=tripsOn(t); $("tTripsCard").hidden=!tt.length; $("tTrips").innerHTML=tripsHtml(tt);
   $("tArr").innerHTML=list(arr); $("tDep").innerHTML=list(dep); $("tNow").innerHTML=list(now); ["tArr","tDep","tNow"].forEach(id=>wire($(id)));
 }
 
@@ -388,11 +413,12 @@ function loadCal(){ if(!cMonth) cMonth=today().slice(0,7); const [y,m]=cMonth.sp
   for(let i=0;i<(first.getUTCDay()+6)%7;i++) h+='<button class="blank"></button>';
   for(let n=1;n<=nd;n++){ const d=`${cMonth}-${String(n).padStart(2,"0")}`, c=on(d).reduce((s,b)=>s+Math.max((b.dogs||[]).length,1),0);
     const cls=!c?"":cap&&c>=cap?"full":cap&&cap-c<=Math.max(2,Math.ceil(cap*.25))?"few":"some";
-    h+=`<button class="${cls}${d===today()?" today":""}${d===cSel?" on":""}" data-d="${d}"><b>${n}</b>${c?`<small>${c}${cap?"/"+cap:""} dog${c>1?"s":""}</small>`:""}</button>`; }
+    h+=`<button class="${cls}${d===today()?" today":""}${d===cSel?" on":""}" data-d="${d}"><b>${n}</b>${c?`<small>${c}${cap?"/"+cap:""} dog${c>1?"s":""}</small>`:""}${tripsOn(d).length?`<small>🚗 ${tripsOn(d).length}</small>`:""}</button>`; }
   $("cGrid").innerHTML=h; if(cSel&&cSel.startsWith(cMonth)) calDay(cSel);
 }
-function calDay(d){ cSel=d; const live=BK.filter(b=>!cancelled(b)&&b.booking_type!=="extension"&&(b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<b.check_out));
-  $("cDay").innerHTML=`<h2>${D(d)}</h2>`+(live.length?`<div class="table"><table><tbody>${live.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${stayTxt(b)}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">No dogs booked.</p>');
+function calDay(d){ cSel=d; const live=BK.filter(b=>!cancelled(b)&&b.booking_type!=="extension"&&(b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<=b.check_out));
+  const tr=tripsOn(d);
+  $("cDay").innerHTML=`<h2>${D(d)}</h2>`+(tr.length?`<h3>🚗 Pickups &amp; drop-offs</h3>${tripsHtml(tr)}<h3>Dogs</h3>`:"")+(live.length?`<div class="table"><table><tbody>${live.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${stayTxt(b)}${b.booking_type!=="daycare"&&b.check_in===d?"<br><b>arrives</b>":""}${b.booking_type!=="daycare"&&b.check_out===d?"<br><b>goes home</b>":""}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">No dogs booked.</p>');
   wire($("cDay")); document.querySelectorAll("#cGrid .on").forEach(x=>x.classList.remove("on")); const el=document.querySelector(`#cGrid [data-d="${d}"]`); if(el) el.classList.add("on"); }
 $("cGrid").onclick=e=>{ const b=e.target.closest("[data-d]"); if(b) calDay(b.dataset.d); };
 const cMove=k=>{ const [y,m]=cMonth.split("-").map(Number); cMonth=new Date(Date.UTC(y,m-1+k,1)).toISOString().slice(0,7); loadCal(); };
