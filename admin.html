@@ -342,6 +342,7 @@ function bkActions(b){ return `<button class="btn primary small" data-det="${b.i
   (!cancelled(b)&&Number(b.balance)>0&&b.status!=="requested"?` <button class="btn honey small" data-pay="${b.id}">💰 Payment received</button>`:"")+
   ` <button class="btn ghost small" data-ph="${b.id}">📷 Photos</button>`+
   (b.status==="requested"?` <button class="btn primary small" data-accept="${b.id}">Accept</button> <button class="btn ghost small" data-st="${b.id}" data-to="declined">Decline</button>`:"")+
+  (b.source==="direct"&&!cancelled(b)&&b.booking_type!=="extension"?` <button class="btn ghost small" data-send="${b.id}">📨 Send to client</button>`:"")+
   (b.created_by==="boarder"&&!cancelled(b)?` <button class="btn ghost small" data-edit="${b.id}">Edit</button>`:"")+
   (!cancelled(b)&&b.status!=="requested"?` <button class="btn ghost small" data-st="${b.id}" data-to="cancelled">Cancel</button>`:""); }
 function wire(el){
@@ -349,6 +350,7 @@ function wire(el){
   el.querySelectorAll("[data-pay]").forEach(x=>x.onclick=()=>openPay(x.dataset.pay));
   el.querySelectorAll("[data-ph]").forEach(x=>x.onclick=()=>openPh(x.dataset.ph));
   el.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBk(BK.find(b=>b.id===x.dataset.edit)));
+  el.querySelectorAll("[data-send]").forEach(x=>x.onclick=()=>sendToClient(BK.find(b=>b.id===x.dataset.send)));
   el.querySelectorAll("[data-accept]").forEach(x=>x.onclick=async()=>{ const b=BK.find(k=>k.id===x.dataset.accept); const {error}=await sb.from("bookings").update({status:"booked"}).eq("id",b.id);
     if(error) return msg(error.message,true); if(b.parent_id) await sb.from("bookings").update({check_out:b.check_out}).eq("id",b.parent_id);
     msg("Extension accepted – the stay now ends "+D(b.check_out)+". Ask the client to pay "+M(b.total)+"."); loadBookings(); });
@@ -463,8 +465,19 @@ $("bkForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.ele
     total:v("total"),fee:v("source")==="direct"?0:v("fee"),source:v("source"),sourceRef:v("sourceRef"),notes:v("notes"),payment:v("payAmount")?{amount:v("payAmount"),date:v("payDate"),method:v("payMethod")}:null};
   const {data,error}=await sb.rpc("app_save_booking",{p_business:B.id,p}); busy($("bkSave"),false);
   if(error){ err.hidden=false; err.textContent=error.message; return; }
-  $("ovBk").hidden=true; msg(`Saved ${data.ref}.`); CLIENTS=[]; loadBookings();
+  $("ovBk").hidden=true; msg(`Saved ${data.ref}.`); CLIENTS=[]; await loadBookings();
+  if(!v("id")&&data.source==="direct"&&confirm(`Send ${data.client_name||"the client"} the link to fill in their details${Number(data.balance)>0?" and pay":""}?`)) sendToClient(BK.find(b=>b.id===data.id));
 };
+
+/* send a booking to the client: they fill in their details and their dogs' details, tick the rules and pay */
+const clientLink=b=>new URL("./",location.href).href+`?b=${B.slug}&bk=${b.photo_token}`;
+function sendToClient(b){
+  if(!b) return; const ph=waDigits(b.phone,S.dial_code), link=clientLink(b), owing=Math.max(Number(b.balance),0);
+  const txt=[`🐾 Hi ${String(b.client_name||"").split(" ")[0]}! Your booking with ${B.name} is in:`,``,`Reference: ${b.ref}`,`Dogs: ${b.dog_names}`,`Stay: ${stayTxt(b)}`,`Total: ${M(b.total)}${owing<Number(b.total)?` · still to pay ${M(owing)}`:""}`,``,
+    `Please open this link to fill in your details and your dog's details, accept our house rules${owing>0?" and pay":""}:`,link,``,`You can also save the app on your phone to see daily photos during the stay.`].join("\n");
+  $("invSub").textContent=`${b.ref} · ${b.client_name||""}${ph?" · +"+ph:" · no WhatsApp number on this booking – copy the text instead"}`;
+  invTo=ph; $("invText").value=txt; setInv(); $("ovInv").querySelector("h2").textContent="Send to client"; $("ovInv").hidden=false;
+}
 
 /* payment received */
 let payB=null;
@@ -686,7 +699,7 @@ function invoiceText(x,inv){
   return L.join("\n");
 }
 let invTo="";
-function openInvoice(x,inv){ invTo=waDigits(x.phone,S.dial_code); $("invSub").textContent=`${inv.ref} · ${x.client_name}${invTo?" · +"+invTo:" · no WhatsApp number saved"}`;
+function openInvoice(x,inv){ $("ovInv").querySelector("h2").textContent="Check the invoice"; invTo=waDigits(x.phone,S.dial_code); $("invSub").textContent=`${inv.ref} · ${x.client_name}${invTo?" · +"+invTo:" · no WhatsApp number saved"}`;
   $("invText").value=invoiceText(x,inv); setInv(); $("ovInv").hidden=false; }
 function setInv(){ $("invWa").href=`https://wa.me/${invTo}?text=${encodeURIComponent($("invText").value)}`; }
 $("invText").addEventListener("input",setInv);

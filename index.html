@@ -133,6 +133,24 @@
     </aside>
   </section>
 
+  <!-- BOOKING MADE BY THE BOARDER: client completes details and pays -->
+  <section data-panel="bk" class="grid" hidden>
+    <div class="col">
+      <div class="card"><h2 id="bkTitle"></h2><p class="muted" id="bkIntro"></p></div>
+      <fieldset><legend data-t="yourDetails"></legend>
+        <div class="row"><label><span data-t="fullName"></span><input id="bk-name" autocomplete="name"></label><label><span data-t="phone"></span><input id="bk-phone" type="tel" autocomplete="tel"></label></div>
+        <div class="row"><label><span data-t="email"></span><input id="bk-email" type="email"></label><label><span data-t="address"></span><input id="bk-address"></label></div>
+        <div class="row"><label><span data-t="ecName"></span><input id="bk-ecname"></label><label><span data-t="ecPhone"></span><input id="bk-ecphone" type="tel"></label></div>
+      </fieldset>
+      <fieldset><legend data-t="dogs"></legend><div id="bkDogs" class="col" style="gap:10px"></div></fieldset>
+      <fieldset><legend data-t="rules"></legend><div id="bkRules" class="col" style="gap:10px"></div><p class="muted" id="bkCancel" hidden></p></fieldset>
+      <p class="err" id="bk-err" hidden></p>
+      <button type="button" class="btn primary" id="bk-save" data-t="lsSave"></button>
+    </div>
+    <aside><div class="sum-head"><small data-t="summary"></small><div class="total" id="bkTotal"></div><div id="bkSub" style="font-size:.9rem;opacity:.9"></div></div>
+      <div class="sum-body"><div id="bkLines" class="col" style="gap:5px"></div><div id="bkPay" class="col"></div></div></aside>
+  </section>
+
   <!-- LONG STAY: owner completes details (link from the boarder) -->
   <section data-panel="ls" class="col" hidden>
     <div class="card"><h2 id="lsTitle"></h2><p class="muted" id="lsIntro"></p></div>
@@ -235,7 +253,7 @@ function paintText(){
   document.querySelectorAll("[data-t]").forEach(el=>{ el.textContent=t(el.dataset.t); });
   $("langSel").innerHTML=Object.entries(I18N).map(([k,v])=>`<option value="${k}"${k===LANG?" selected":""}>${v._name}</option>`).join("");
 }
-$("langSel").onchange=()=>{ LANG=$("langSel").value; store.set("lang",LANG); paintText(); renderAll(); renderLongStayPage(); renderPayInfo(); };
+$("langSel").onchange=()=>{ LANG=$("langSel").value; store.set("lang",LANG); paintText(); renderAll(); renderLongStayPage(); renderBookingPage(); renderPayInfo(); };
 
 /* ---------- formatting in the boarder's currency & the client's language ---------- */
 const M=n=>money(n, B.currency, LANG==="en"?B.locale:LANG);
@@ -261,6 +279,7 @@ async function boot(){
   if(!B.open){ return stop(t("closed"), t("closedText",{name:B.name}), true); }
   ["top","tabs"].forEach(id=>$(id).hidden=false); show(location.hash==="#paid"?"paid":location.hash==="#extend"?"extend":"book");
   setupBook(); renderAll(); loadAvail();
+  const bt=Q.get("bk"); if(bt&&/^[0-9a-f]{24}$/.test(bt)) openBookingPage(bt);
   const lt=Q.get("ls"); if(lt&&/^[0-9a-f]{24}$/.test(lt)) openLongStayPage(lt);
   const pt=Q.get("photos"); if(pt&&/^[0-9a-f]{24}$/.test(pt)){ remember({token:pt}); show("mine"); }
   if(Q.get("cardpaid")!==null){ show("paid"); $("p-ref").value=Q.get("cardpaid")||""; $("p-amt").value=Q.get("amt")||""; $("p-method").value="card"; history.replaceState(null,"",location.pathname+"?b="+SLUG); }
@@ -545,6 +564,38 @@ $("calGrid").addEventListener("click",e=>{ const b=e.target.closest("[data-d]");
   updateBook(); });
 function moveCal(k){ const [y,m]=calMonth.split("-").map(Number); calMonth=iso(new Date(Date.UTC(y,m-1+k,1))).slice(0,7); renderCal(); }
 $("calPrev").onclick=()=>moveCal(-1); $("calNext").onclick=()=>moveCal(1);
+
+/* ---------- a booking the boarder made: the client fills in their details, accepts the rules and pays ---------- */
+let BKP=null, BKT="";
+async function openBookingPage(tok){
+  BKT=tok; show("bk"); const {data:r}=await sb.rpc("app_booking_public",{p_slug:SLUG,p_token:tok});
+  if(!r||!r.ok){ $("bkTitle").textContent=t("bkBad",{name:B.name}); document.querySelectorAll('[data-panel="bk"] fieldset, #bk-save, [data-panel="bk"] aside').forEach(x=>x.hidden=true); return; }
+  BKP=r; remember({token:tok,ref:r.ref}); renderBookingPage();
+}
+function renderBookingPage(){
+  if(!BKP) return; const r=BKP; $("bkTitle").textContent=t("bkTitle",{name:B.name});
+  $("bkIntro").textContent=`${r.ref} · `+(r.type==="daycare"?(r.days||[]).map(D).join(", "):`${D(r.checkIn)}${r.checkInTime?" "+r.checkInTime:""} → ${D(r.checkOut)}${r.checkOutTime?" "+r.checkOutTime:""}`)+" · "+t("bkIntro");
+  [["name","name"],["phone","phone"],["email","email"],["address","address"],["ecname","ecname"],["ecphone","ecphone"]].forEach(([id,k])=>{ if(!$("bk-"+id).value&&r[k]) $("bk-"+id).value=r[k]; });
+  const keep=$("bkDogs").children.length?dogs($("bkDogs")):null; $("bkDogs").innerHTML=""; (keep||r.dogs||[]).forEach(d=>addDog($("bkDogs"),d)); if(!$("bkDogs").children.length) addDog($("bkDogs"));
+  const ticks=[...$("bkRules").querySelectorAll("input")].map(x=>x.checked);
+  $("bkRules").innerHTML=(S.rules||[]).map((x,i)=>`<label class="check"><input type="checkbox"${ticks[i]||r.done?" checked":""}> ${esc(x)}</label>`).join("");
+  $("bkCancel").hidden=!S.cancellation; $("bkCancel").innerHTML=S.cancellation?`<b>${esc(t("cancellation"))}:</b> ${esc(S.cancellation).replace(/\n/g,"<br>")}`:"";
+  $("bkTotal").textContent=M(r.total); $("bkSub").textContent=`${t("paidInFull")}: ${M(r.paid)} · ${t("owing")}: ${M(Math.max(r.balance,0))}`;
+  $("bkLines").innerHTML=(r.lines||[]).map(l=>`<div class="line"><span>${esc(l.label)}</span><span>${M(l.amt)}</span></div>`).join("");
+  $("bkPay").innerHTML=Number(r.balance)>0?`<b>${esc(t("payNowTitle"))} – ${M(r.balance)}</b>`+payHtml(r.ref,Number(r.balance))+`<button type="button" class="btn ghost block" id="bkTell">${esc(t("tellPaid",{name:B.name}))}</button>`:`<p class="note">✅ ${esc(t("bkPaidAll"))}</p>`;
+  const tb=$("bkTell"); if(tb) tb.onclick=()=>{ $("p-ref").value=r.ref; $("p-amt").value=r.balance; $("p-name").value=$("bk-name").value; $("p-phone").value=$("bk-phone").value; show("paid"); renderPayInfo(); window.scrollTo({top:0,behavior:"smooth"}); };
+}
+$("bk-save").onclick=async()=>{
+  const err=$("bk-err"); err.hidden=true; const ds=dogs($("bkDogs")), miss=[];
+  if(!$("bk-name").value.trim()) miss.push(t("n_name")); if(!$("bk-phone").value.trim()) miss.push(t("n_phone")); if(ds.some(d=>!d.name)) miss.push(t("n_dogName"));
+  if([...$("bkRules").querySelectorAll("input")].some(x=>!x.checked)) miss.push(t("n_rules"));
+  if(miss.length){ err.hidden=false; err.textContent=t("stillNeeded")+" "+miss.join(", ")+"."; return; }
+  const btn=$("bk-save"); busy(btn,true);
+  const me={name:$("bk-name").value.trim(),phone:$("bk-phone").value.trim(),email:$("bk-email").value.trim(),address:$("bk-address").value.trim(),ecname:$("bk-ecname").value.trim(),ecphone:$("bk-ecphone").value.trim()};
+  const {error}=await sb.rpc("app_booking_complete",{p_slug:SLUG,p_token:BKT,p:Object.assign({},me,{dogs:ds,rules:S.rules||[]})});
+  busy(btn,false); if(error){ err.hidden=false; err.textContent=error.message; return; }
+  store.set("me",me); toast(t("bkSaved")); btn.textContent="✓ "+t("bkSaved"); $("bkPay").scrollIntoView({behavior:"smooth",block:"center"});
+};
 
 /* ---------- long stay: the owner fills in their dogs' full details and ticks the care they want ---------- */
 let LSP=null, LST="";
