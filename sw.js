@@ -1,5 +1,5 @@
 /* Network first, so boarders and clients always get the newest version; the cached copy is only used offline. */
-const CACHE="iss-board-v6";
+const CACHE="iss-board-v8";
 const SHELL=["./","./index.html","./admin.html","./style.css","./core.js","./i18n.js","./supabase.js","./qrcode.js"];
 self.addEventListener("install",e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).catch(()=>{})); self.skipWaiting(); });
 self.addEventListener("activate",e=>{ e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x))))); self.clients.claim(); });
