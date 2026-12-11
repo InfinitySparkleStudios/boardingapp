@@ -20,7 +20,7 @@
 .acal .today{border:2px solid var(--brand)}.acal .blank{visibility:hidden}.acal .on{outline:2px solid var(--honey)}
 .auth{max-width:420px;margin:30px auto}.sizes td input{min-width:70px}.sticky{position:sticky;bottom:10px}
 .actions{display:flex;flex-wrap:wrap;gap:6px;align-items:end}
-td .btn{margin:2px 0}
+td .btn{margin:2px 0}td.tw{min-width:160px}
 </style>
 <script src="core.js"></script>
 </head>
@@ -86,6 +86,7 @@ td .btn{margin:2px 0}
       <button data-tab="payments">Payments to check<span class="badge" id="claimCount">0</span></button>
       <button data-tab="clients">Clients</button>
       <button data-tab="money">Money</button>
+      <button data-tab="logbook">🚙 Log book</button>
       <button data-tab="share">Share my app</button>
       <button data-tab="settings">Settings</button>
       <button data-tab="platform" id="platformTab" hidden>All boarders</button>
@@ -138,7 +139,7 @@ td .btn{margin:2px 0}
 
     <section data-panel="clients" class="col" hidden>
       <div class="actions"><label>Search<input id="clSearch" placeholder="name, phone or dog"></label></div>
-      <div class="table"><table><thead><tr><th>Client</th><th>Phone</th><th>Dogs</th><th class="num">Bookings</th><th></th></tr></thead><tbody id="clRows"></tbody></table></div>
+      <div class="table"><table><thead><tr><th>Client</th><th>Phone</th><th>Address</th><th>Dogs</th><th class="num">Bookings</th><th></th></tr></thead><tbody id="clRows"></tbody></table></div>
     </section>
 
     <section data-panel="money" class="col" hidden>
@@ -149,6 +150,27 @@ td .btn{margin:2px 0}
       <div class="kpis" id="mKpis"></div>
       <div class="table"><table><thead><tr><th>Date</th><th>Reference</th><th>Client</th><th>How</th><th class="num">Amount</th></tr></thead><tbody id="mRows"></tbody></table></div>
       <p class="muted">CSV files open in Excel, Google Sheets, LibreOffice and Numbers, and can be given to your bookkeeper. Platform fees (PetBacker, Rover …) are listed in the bookings file.</p>
+    </section>
+
+    <section data-panel="logbook" class="col" hidden>
+      <p class="muted">Your vehicle log book, laid out the way SARS asks for it: one log book per vehicle per tax year, with the opening and closing odometer for the year and, for every business trip, the date, where you started, where you went, why, and the kilometres. Log a trip straight from 🚗 Pickups &amp; drop-offs (Today or Calendar), or add one here – on the day you travel.</p>
+      <div class="actions">
+        <label>Vehicle<select id="lgVeh"></select></label>
+        <label>Tax year<select id="lgYear"></select></label>
+        <button class="btn primary" id="lgAdd">+ Add a trip</button><button class="btn ghost" id="lgCsv">Download (CSV)</button><button class="btn ghost" id="lgPrint">Print / save as PDF</button>
+      </div>
+      <div class="card"><h3 id="lgYearTitle"></h3>
+        <div class="row">
+          <label><span id="lgOpenL">Opening odometer</span><input type="number" step="0.1" min="0" id="lgOpen" inputmode="decimal"></label>
+          <label><span id="lgCloseL">Closing odometer</span><input type="number" step="0.1" min="0" id="lgClose" inputmode="decimal"></label>
+          <label>Driver (optional)<input id="lgDriver" maxlength="80"></label>
+          <button class="btn primary" id="lgYearSave" style="align-self:end">Save odometer readings</button>
+        </div>
+        <p class="muted" id="lgYearMsg"></p>
+      </div>
+      <div class="kpis" id="lgKpis"></div>
+      <div class="table"><table><thead><tr><th>Date</th><th>Trip</th><th>From → To</th><th>Reason for the trip</th><th class="num">Odometer start</th><th class="num">Odometer end</th><th class="num">km</th><th></th></tr></thead><tbody id="lgRows"></tbody></table></div>
+      <p class="muted">Keep your log book for at least 5 years after you submit your tax return. Travel from home to a normal place of work counts as private. Use a separate log book for each vehicle.</p>
     </section>
 
     <section data-panel="share" class="col" hidden>
@@ -207,6 +229,10 @@ td .btn{margin:2px 0}
       <label id="bkFeeL"><span>Platform fee / commission (<span class="cur"></span>)</span><input name="fee" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
     </div>
     <p class="muted" id="bkPayout"></p>
+    <fieldset><legend class="muted">🚗 Pickup &amp; drop-off (included in the amount above)</legend>
+      <div class="row"><label class="check"><input type="checkbox" name="tPick"> Pickup at check-in</label><label class="check"><input type="checkbox" name="tDrop"> Drop-off at check-out</label></div>
+      <div class="row" style="align-items:end"><label>Address (or a Google Maps link)<input name="tAddr" maxlength="300" placeholder="Leave empty to use the client's address"></label><a class="btn ghost small" id="bkMap" target="_blank" rel="noopener" style="width:fit-content">📍 Open in Maps</a></div>
+    </fieldset>
     <label>Notes<input name="notes" maxlength="600"></label>
     <fieldset id="bkPayBox"><legend class="muted">Already received? (optional)</legend>
       <div class="row">
@@ -240,6 +266,35 @@ td .btn{margin:2px 0}
   <p class="muted">This is what goes on WhatsApp. You can change the wording here; to change the amount use “✏️ Correct this invoice” so your books match.</p>
   <textarea id="invText" style="min-height:300px"></textarea>
   <div class="actions"><a class="btn primary" id="invWa" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn ghost" id="invCopy" type="button">Copy text</button></div>
+</div></div>
+
+<div class="overlay" id="ovCl" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><h2 id="clTitle">Client details</h2><button class="btn ghost small" data-close>Close</button></div>
+  <form id="clForm" class="col" novalidate><input type="hidden" name="id">
+    <div class="row"><label>Name<input name="name" required maxlength="100"></label><label>Phone / WhatsApp<input name="phone" type="tel" maxlength="40"></label><label>Email<input name="email" type="email" maxlength="120"></label></div>
+    <div class="row" style="align-items:end"><label style="grid-column:span 2">Address (or paste a Google Maps link / pin)<input name="address" maxlength="300"></label><a class="btn ghost" id="clMap" target="_blank" rel="noopener" style="width:fit-content">📍 Open in Maps</a></div>
+    <div class="row"><label>Emergency contact name<input name="emergency_name" maxlength="100"></label><label>Emergency contact number<input name="emergency_phone" type="tel" maxlength="40"></label></div>
+    <label>Notes about this client<textarea name="notes" maxlength="1000"></textarea></label>
+    <div class="actions"><button class="btn primary" type="submit" id="clSave">Save client</button><a class="btn honey" id="clWa" target="_blank" rel="noopener">💬 WhatsApp</a></div>
+    <p class="msg" id="clMsg"></p>
+  </form>
+</div></div>
+
+<div class="overlay" id="ovTrip" hidden><div class="card" role="dialog" aria-modal="true">
+  <div class="actions" style="justify-content:space-between"><h2 id="trTitle">Log a trip</h2><button class="btn ghost small" data-close>Close</button></div>
+  <form id="trForm" class="col" novalidate><input type="hidden" name="id"><input type="hidden" name="booking_id">
+    <div class="row"><label>Date<input type="date" name="trip_date" required></label>
+      <label>Trip<select name="kind"><option value="pickup">Pickup</option><option value="dropoff">Drop-off</option><option value="vet">Vet visit</option><option value="shopping">Shopping / supplies</option><option value="other">Other business trip</option></select></label>
+      <label>Vehicle<input name="vehicle" maxlength="80" placeholder="e.g. Toyota Corolla CA 123-456"></label></div>
+    <div class="row"><label>From<input name="from_place" maxlength="300"></label><label>To<input name="to_place" maxlength="300"></label></div>
+    <label>Reason for the trip (business purpose)<input name="purpose" maxlength="200"></label>
+    <div class="row"><label>Odometer at the start (km)<input type="number" step="0.1" min="0" name="odo_start" inputmode="decimal"></label><label>Odometer at the end (km)<input type="number" step="0.1" min="0" name="odo_end" inputmode="decimal"></label>
+      <label>Distance (km)<input type="number" step="0.1" min="0" name="km_manual" inputmode="decimal" placeholder="filled in from the odometer"></label></div>
+    <p class="muted" id="trHint"></p>
+    <label>Notes (optional)<input name="notes" maxlength="300" placeholder="e.g. tolls, fuel"></label>
+    <div class="actions"><button class="btn primary" type="submit" id="trSave">Save trip</button><button class="btn ghost" type="button" id="trDel" hidden>Delete</button></div>
+    <p class="msg" id="trMsg"></p>
+  </form>
 </div></div>
 
 <div class="overlay" id="ovPh" hidden><div class="card" role="dialog" aria-modal="true">
@@ -327,12 +382,12 @@ async function loadBiz(id){
 function refresh(){ loadBookings(); loadClaims(); }
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 function tab(w){ document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===w)); document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==w);
-  ({long:loadLongs,calendar:loadCal,clients:loadClients,money:loadMoney,share:loadShare,settings:loadSettings,platform:loadPlatform,today:renderToday,payments:loadClaims})[w]?.(); }
+  ({logbook:loadLog,long:loadLongs,calendar:loadCal,clients:loadClients,money:loadMoney,share:loadShare,settings:loadSettings,platform:loadPlatform,today:renderToday,payments:loadClaims})[w]?.(); }
 
 /* ================= bookings ================= */
 async function loadBookings(){
   if(!B) return; const {data,error}=await sb.from("bookings").select("*").eq("business_id",B.id).order("check_in",{ascending:true}).limit(2000);
-  if(error) return msg("Could not load bookings: "+error.message,true); BK=data; renderBookings(); renderToday(); if(!$("cGrid").closest("[hidden]")) loadCal();
+  if(error) return msg("Could not load bookings: "+error.message,true); BK=data; if(!CLIENTS.length) fetchClients(); await fetchTrips(); renderBookings(); renderToday(); if(!$("cGrid").closest("[hidden]")) loadCal();
 }
 const cancelled=b=>/cancel|declin/.test(b.status);
 function payPill(b){ if(cancelled(b)) return `<span class="pill bad">${esc(b.status)}</span>`; if(b.status==="requested") return '<span class="pill">request</span>';
@@ -382,14 +437,14 @@ function tripsOn(d){
   });
   return out.sort((a,c)=>String(a.time||"99").localeCompare(String(c.time||"99")));
 }
-function tripsHtml(list,empty){
+function tripsHtml(list,empty,d){
   if(!list.length) return empty?'<p class="muted">No pickups or drop-offs.</p>':"";
   const mapUrl=a=>{ const m=String(a||"").match(/https:\/\/\S+/); return m?m[0]:a?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a):""; };
   return `<div class="table"><table><thead><tr><th>🚗</th><th>Time</th><th>Dogs &amp; owner</th><th>Address</th><th></th></tr></thead><tbody>${list.map(({b,kind,time,x})=>{
     const addr=String(x.addr||"").replace(/\s*·?\s*📍\s*https:\/\/\S+/,""), m=mapUrl(x.addr), ph=waDigits(b.phone,S.dial_code);
     return `<tr><td><span class="pill ${kind==="Pickup"?"":"ok"}">${kind}</span></td><td>${esc(time||"–")}</td><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td>
-      <td class="wrap">${esc(addr||"(no address)")}${x.area&&x.area!=="agreed"?`<br><span class="muted">${esc(x.area)}</span>`:""}</td>
-      <td>${m?`<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(m)}">📍 Maps</a>`:""} ${ph?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${ph}">💬</a>`:""}</td></tr>`; }).join("")}</tbody></table></div>`;
+      <td class="tw">${esc(addr||"(no address)")}${x.area&&x.area!=="agreed"?`<br><span class="muted">${esc(x.area)}</span>`:""}</td>
+      <td>${m?`<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(m)}">📍 Maps</a>`:""} ${ph?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${ph}">💬</a>`:""} ${logBtn(b,kind,d)}</td></tr>`; }).join("")}</tbody></table></div>`;
 }
 function tripPills(b){ const tr=b.transport||{}, dc=b.booking_type==="daycare", p=[];
   if(tr.pick) p.push(`🚗 Pickup ${dc?"each day":D(b.check_in)}`); if(tr.drop) p.push(`🚗 Drop-off ${dc?"each day":D(b.check_out)}`);
@@ -402,7 +457,7 @@ function renderToday(){
   $("kpis").innerHTML=`<div class="kpi"><span class="muted">Dogs with you today</span><b>${dogsN(now)}${S.max_dogs?" / "+S.max_dogs:""}</b></div><div class="kpi"><span class="muted">Arriving</span><b>${dogsN(arr)}</b></div>
     <div class="kpi"><span class="muted">Going home</span><b>${dogsN(dep)}</b></div><div class="kpi"><span class="muted">Money still owing</span><b>${M(owing)}</b></div><div class="kpi"><span class="muted">Payments to check</span><b>${$("claimCount").textContent}</b></div>`;
   const list=l=>l.length?`<div class="table"><table><tbody>${l.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${esc(b.check_in===t?(b.check_in_time||""):(b.check_out_time||""))}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">None.</p>';
-  const tt=tripsOn(t); $("tTripsCard").hidden=!tt.length; $("tTrips").innerHTML=tripsHtml(tt);
+  const tt=tripsOn(t); $("tTripsCard").hidden=!tt.length; $("tTrips").innerHTML=tripsHtml(tt,false,t); wireLog($("tTrips"));
   $("tArr").innerHTML=list(arr); $("tDep").innerHTML=list(dep); $("tNow").innerHTML=list(now); ["tArr","tDep","tNow"].forEach(id=>wire($(id)));
 }
 
@@ -420,8 +475,8 @@ function loadCal(){ if(!cMonth) cMonth=today().slice(0,7); const [y,m]=cMonth.sp
 }
 function calDay(d){ cSel=d; const live=BK.filter(b=>!cancelled(b)&&b.booking_type!=="extension"&&(b.booking_type==="daycare"?(b.daycare_days||[]).includes(d):b.check_in<=d&&d<=b.check_out));
   const tr=tripsOn(d);
-  $("cDay").innerHTML=`<h2>${D(d)}</h2>`+(tr.length?`<h3>🚗 Pickups &amp; drop-offs</h3>${tripsHtml(tr)}<h3>Dogs</h3>`:"")+(live.length?`<div class="table"><table><tbody>${live.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${stayTxt(b)}${b.booking_type!=="daycare"&&b.check_in===d?"<br><b>arrives</b>":""}${b.booking_type!=="daycare"&&b.check_out===d?"<br><b>goes home</b>":""}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">No dogs booked.</p>');
-  wire($("cDay")); document.querySelectorAll("#cGrid .on").forEach(x=>x.classList.remove("on")); const el=document.querySelector(`#cGrid [data-d="${d}"]`); if(el) el.classList.add("on"); }
+  $("cDay").innerHTML=`<h2>${D(d)}</h2>`+(tr.length?`<h3>🚗 Pickups &amp; drop-offs</h3>${tripsHtml(tr,false,d)}<h3>Dogs</h3>`:"")+(live.length?`<div class="table"><table><tbody>${live.map(b=>`<tr><td><b>${esc(b.dog_names)}</b><br><span class="muted">${esc(b.client_name||"")} · ${esc(b.ref)}</span></td><td>${stayTxt(b)}${b.booking_type!=="daycare"&&b.check_in===d?"<br><b>arrives</b>":""}${b.booking_type!=="daycare"&&b.check_out===d?"<br><b>goes home</b>":""}</td><td>${payPill(b)}</td><td>${bkActions(b)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="muted">No dogs booked.</p>');
+  wire($("cDay")); wireLog($("cDay")); document.querySelectorAll("#cGrid .on").forEach(x=>x.classList.remove("on")); const el=document.querySelector(`#cGrid [data-d="${d}"]`); if(el) el.classList.add("on"); }
 $("cGrid").onclick=e=>{ const b=e.target.closest("[data-d]"); if(b) calDay(b.dataset.d); };
 const cMove=k=>{ const [y,m]=cMonth.split("-").map(Number); cMonth=new Date(Date.UTC(y,m-1+k,1)).toISOString().slice(0,7); loadCal(); };
 $("cPrev").onclick=()=>cMove(-1); $("cNext").onclick=()=>cMove(1);
@@ -436,13 +491,15 @@ async function openBk(b){
   $("bkTitle").textContent=b?"Edit "+b.ref:"Add a booking"; $("bkPayBox").hidden=!!b;
   if(!CLIENTS.length) await fetchClients(); $("clientList").innerHTML=CLIENTS.map(c=>`<option value="${esc(c.name)}">${esc(c.phone||"")}</option>`).join("");
   if(b){ const v=(n,x)=>f.elements[n].value=x??""; v("source",b.source); v("sourceRef",b.source_ref); v("name",b.client_name); v("phone",b.phone); v("email",b.email); v("type",b.booking_type==="extension"?"nightly":b.booking_type);
-    v("checkIn",b.check_in); v("inTime",b.check_in_time); v("checkOut",b.check_out); v("outTime",b.check_out_time); v("days",(b.daycare_days||[]).join(", ")); v("kind",b.daycare_kind||"full"); v("total",b.total); v("fee",b.platform_fee); v("notes",b.notes); (b.dogs||[]).forEach(dogRow); }
+    v("checkIn",b.check_in); v("inTime",b.check_in_time); v("checkOut",b.check_out); v("outTime",b.check_out_time); v("days",(b.daycare_days||[]).join(", ")); v("kind",b.daycare_kind||"full"); v("total",b.total); v("fee",b.platform_fee); v("notes",b.notes); const tr0=b.transport||{}; f.elements.tPick.checked=!!tr0.pick; f.elements.tDrop.checked=!!tr0.drop; v("tAddr",(tr0.pick||tr0.drop||{}).addr||""); (b.dogs||[]).forEach(dogRow); }
   else { f.elements.checkIn.value=today(); f.elements.checkOut.value=addDays(today(),1); f.elements.payDate.value=today(); dogRow(); }
-  bkType(); bkPreview(); $("ovBk").hidden=false;
+  bkType(); bkPreview(); bkMapLink(); $("ovBk").hidden=false;
 }
 $("addBk").onclick=()=>openBk(null);
 function bkType(){ const f=$("bkForm"), t=f.elements.type.value, src=f.elements.source.value; $("bkDates").hidden=t==="daycare"; $("bkDaysL").hidden=t!=="daycare"; $("bkKindL").hidden=t!=="daycare";
   $("bkFeeL").hidden=src==="direct"; $("srcRefL").hidden=src==="direct"; f.elements.payMethod.value=src==="direct"?"card":"platform"; }
+const mapsUrl=a=>{ a=String(a||"").trim(); const m=a.match(/https:\/\/\S+/); return m?m[0]:a?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a):""; };
+function bkMapLink(){ const f=$("bkForm"), c=CLIENTS.find(x=>x.name===f.elements.name.value), u=mapsUrl(f.elements.tAddr.value||(c&&c.address)); $("bkMap").href=u||"#"; $("bkMap").hidden=!u; }
 function bkDays(){ return ($("bkForm").elements.days.value.match(/\d{4}-\d{2}-\d{2}/g)||[]); }
 function bkPreview(){
   const f=$("bkForm"), t=f.elements.type.value, sizes=[...$("bkDogs").querySelectorAll("[data-ds]")].map(x=>x.value), r=(k,fl)=>{ const z=(S.sizes||[]).find(x=>x.k===k); return z?Number(z[fl])||0:0; }, disc=Number(S.family_discount)||0;
@@ -455,12 +512,13 @@ function bkPreview(){
   const total=Number(f.elements.total.value)||0, fee=Number(f.elements.fee.value)||0;
   $("bkPayout").textContent=f.elements.source.value!=="direct"&&total?`You receive ${M(total-fee)} after the ${srcName(f.elements.source.value)} fee.`:"";
 }
-$("bkForm").addEventListener("input",e=>{ if(e.target.name==="total") e.target.dataset.touched="1"; if(["type","source"].includes(e.target.name)) bkType(); bkPreview();
+$("bkForm").addEventListener("input",e=>{ bkMapLink(); if(e.target.name==="total") e.target.dataset.touched="1"; if(["type","source"].includes(e.target.name)) bkType(); bkPreview();
   if(e.target.name==="name"){ const c=CLIENTS.find(x=>x.name===e.target.value); if(c){ const f=$("bkForm"); if(!f.elements.phone.value) f.elements.phone.value=c.phone||""; if(!f.elements.email.value) f.elements.email.value=c.email||"";
     if(c.dogs&&c.dogs.length&&!$("bkDogs").querySelector("[data-dn]").value){ $("bkDogs").innerHTML=""; c.dogs.forEach(d=>dogRow(d)); } } } });
 $("bkForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.elements[n].value, err=$("bkErr"); err.hidden=true; busy($("bkSave"),true);
   const c=CLIENTS.find(x=>x.name===v("name")&&(!v("phone")||x.phone===v("phone")));
-  const p={id:v("id"),clientId:c?c.id:"",name:v("name"),phone:v("phone"),email:v("email"),type:v("type"),kind:v("kind"),days:bkDays(),checkIn:v("checkIn"),inTime:v("inTime"),checkOut:v("checkOut"),outTime:v("outTime"),
+  const addr=v("tAddr").trim()||(c&&c.address)||"";
+  const p={transport:{pick:f.elements.tPick.checked,drop:f.elements.tDrop.checked,addr},id:v("id"),clientId:c?c.id:"",name:v("name"),phone:v("phone"),email:v("email"),type:v("type"),kind:v("kind"),days:bkDays(),checkIn:v("checkIn"),inTime:v("inTime"),checkOut:v("checkOut"),outTime:v("outTime"),
     dogs:[...$("bkDogs").children].map(r=>({name:r.querySelector("[data-dn]").value.trim(),size:r.querySelector("[data-ds]").value})).filter(d=>d.name),
     total:v("total"),fee:v("source")==="direct"?0:v("fee"),source:v("source"),sourceRef:v("sourceRef"),notes:v("notes"),payment:v("payAmount")?{amount:v("payAmount"),date:v("payDate"),method:v("payMethod")}:null};
   const {data,error}=await sb.rpc("app_save_booking",{p_business:B.id,p}); busy($("bkSave"),false);
@@ -494,7 +552,7 @@ $("paySave").onclick=async()=>{ const a=Number($("payAmt").value); if(!(a>0)){ $
 const ageNote=a=>{ const t=String(a||"").toLowerCase(), n=parseFloat(t.replace(",",".")); if(!t||!isFinite(n)) return ""; if(/month|week|maand|mois|mes|monat|月|周/.test(t)||n<1) return "Puppy"; if(n>=8) return "Senior"; return ""; };
 async function openDet(id){
   const b=BK.find(x=>x.id===id); if(!b) return; const pill=(t,bad)=>` <span class="pill ${bad?"bad":""}">${esc(t)}</span>`, row=(k,v)=>v?`<tr><th style="width:36%">${esc(k)}</th><td>${esc(v)}</td></tr>`:"";
-  const {data:pays}=await sb.from("payments").select("*").eq("booking_id",id).order("created_at");
+  const [{data:pays},{data:cl}]=await Promise.all([sb.from("payments").select("*").eq("booking_id",id).order("created_at"), b.client_id?sb.from("clients").select("*").eq("id",b.client_id).maybeSingle():Promise.resolve({data:null})]);
   const dogs=(b.dogs||[]).map((d,i)=>{ const f=[], a=ageNote(d.age); if(a) f.push(pill(a)); if(/^no/i.test(d.sterilised||"")) f.push(pill("Not sterilised",1));
     if(/^no/i.test(d.socialised||"")) f.push(pill("Keep apart",1)); else if(/^sometimes/i.test(d.socialised||"")) f.push(pill("Needs time with other dogs"));
     if(/^no/i.test(d.flea||"")) f.push(pill("No flea & tick prevention",1)); if(b.created_by==="client"){ if(!d.last_vaccination) f.push(pill("No vaccination date",1)); else if(Date.now()-new Date(d.last_vaccination)>365*864e5) f.push(pill("Vaccination over 1 year ago",1)); }
@@ -504,10 +562,11 @@ async function openDet(id){
   const trip=(k,x)=>x?`<tr><th>${k}</th><td>${esc(String(x.addr||"").replace(/\s*·?\s*📍\s*https:\/\/\S+/,""))} · ${M(x.fee)} ${x.area&&x.area!=="agreed"?"("+esc(x.area)+")":""}${map(x.addr)?`<br><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(map(x.addr))}">📍 Open in Maps</a>`:""}</td></tr>`:"";
   const ph=waDigits(b.phone,S.dial_code);
   $("detTitle").textContent=`${b.ref} · ${b.dog_names||""}`; $("detSub").textContent=`${srcName(b.source)} · ${stayTxt(b)}`;
-  $("detBody").innerHTML=dogs+`<div class="card"><h3>Owner &amp; stay</h3><div class="table"><table><tbody>${row("Owner",b.client_name)}${row("Phone",b.phone)}${row("Email",b.email)}${row("Check-in time",b.check_in_time)}${row("Check-out time",b.check_out_time)}${trip("🚗 Pickup",tr.pick)}${trip("🚗 Drop-off",tr.drop)}
+  $("detBody").innerHTML=dogs+`<div class="card"><h3>Owner &amp; stay</h3><div class="table"><table><tbody>${row("Owner",b.client_name)}${row("Phone",b.phone)}${row("Email",b.email)}${cl&&cl.address?`<tr><th>Address</th><td>${esc(String(cl.address).replace(/https:\/\/\S+/,"📍 pin"))}<br><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(mapsUrl(cl.address))}">📍 Open in Maps</a></td></tr>`:""}${row("Emergency contact",cl?[cl.emergency_name,cl.emergency_phone].filter(Boolean).join(" · "):"")}${row("Check-in time",b.check_in_time)}${row("Check-out time",b.check_out_time)}${trip("🚗 Pickup",tr.pick)}${trip("🚗 Drop-off",tr.drop)}
     ${(b.lines||[]).map(l=>row(l.label,M(l.amt))).join("")}${row("Total",M(b.total))}${Number(b.platform_fee)>0?row(srcName(b.source)+" fee",M(b.platform_fee)):""}${row("Received",M(b.paid))}${row("Owing",M(Math.max(b.balance,0)))}${row("Notes",b.notes)}${row("House rules ticked",Array.isArray(b.rules_accepted)?b.rules_accepted.length+" rules":"")}</tbody></table></div>
     ${(pays||[]).length?`<h3>Payments</h3><div class="table"><table><tbody>${pays.map(p=>`<tr><td>${D(p.date_paid)}</td><td>${esc(p.method)}</td><td class="num">${M(p.amount)}</td><td><span class="pill ${p.status==="confirmed"?"ok":p.status==="rejected"?"bad":""}">${esc(p.status)}</span></td></tr>`).join("")}</tbody></table></div>`:""}
-    ${ph?`<a class="btn honey" style="width:fit-content" target="_blank" rel="noopener" href="https://wa.me/${ph}">💬 WhatsApp ${esc(String(b.client_name||"").split(" ")[0])}</a>`:""}</div>`;
+    ${ph?`<a class="btn honey" style="width:fit-content" target="_blank" rel="noopener" href="https://wa.me/${ph}">💬 WhatsApp ${esc(String(b.client_name||"").split(" ")[0])}</a>`:""} ${b.client_id?`<button class="btn primary small" style="width:fit-content" id="detEditCl">✏️ Edit client details</button>`:""}</div>`;
+  const ec=$("detEditCl"); if(ec) ec.onclick=()=>{ $("ovDet").hidden=true; openClient(b.client_id); };
   $("ovDet").hidden=false;
 }
 
@@ -552,9 +611,24 @@ async function fetchClients(){ const [{data:c},{data:d}]=await Promise.all([sb.f
 async function loadClients(){ await fetchClients(); renderClients(); }
 function renderClients(){ const q=$("clSearch").value.trim().toLowerCase();
   const rows=CLIENTS.filter(c=>!q||`${c.name} ${c.phone} ${c.email} ${c.dogs.map(d=>d.name).join(" ")}`.toLowerCase().includes(q));
-  $("clRows").innerHTML=rows.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.email||"")}</span></td><td>${esc(c.phone||"")}</td><td>${esc(c.dogs.map(d=>d.name+(d.breed?" ("+d.breed+")":"")).join(", "))}</td>
-    <td class="num">${BK.filter(b=>b.client_id===c.id).length}</td><td>${waDigits(c.phone,S.dial_code)?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${waDigits(c.phone,S.dial_code)}">💬</a>`:""}</td></tr>`).join("")||'<tr><td colspan="5" class="muted">No clients yet.</td></tr>'; }
+  $("clRows").innerHTML=rows.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.email||"")}</span></td><td>${esc(c.phone||"")}</td><td class="tw">${esc(String(c.address||"").replace(/https:\/\/\S+/,"📍 pin"))}${c.address?` <a class="btn ghost small" target="_blank" rel="noopener" href="${esc(mapsUrl(c.address))}">📍 Maps</a>`:""}</td><td>${esc(c.dogs.map(d=>d.name+(d.breed?" ("+d.breed+")":"")).join(", "))}</td>
+    <td class="num">${BK.filter(b=>b.client_id===c.id).length}</td><td><button class="btn primary small" data-cl="${c.id}">✏️ Edit</button> ${waDigits(c.phone,S.dial_code)?`<a class="btn honey small" target="_blank" rel="noopener" href="https://wa.me/${waDigits(c.phone,S.dial_code)}">💬</a>`:""}</td></tr>`).join("")||'<tr><td colspan="6" class="muted">No clients yet.</td></tr>';
+  $("clRows").querySelectorAll("[data-cl]").forEach(x=>x.onclick=()=>openClient(x.dataset.cl)); }
 $("clSearch").oninput=renderClients;
+async function openClient(id){
+  let c=CLIENTS.find(x=>x.id===id); if(!c){ await fetchClients(); c=CLIENTS.find(x=>x.id===id); } if(!c) return msg("This booking has no client card yet – save the booking again with the client's name.",true);
+  const f=$("clForm"); ["id","name","phone","email","address","emergency_name","emergency_phone","notes"].forEach(k=>f.elements[k].value=c[k]||"");
+  $("clTitle").textContent=c.name; $("clMsg").textContent=""; clLinks(); $("ovCl").hidden=false; }
+function clLinks(){ const f=$("clForm"), u=mapsUrl(f.elements.address.value), ph=waDigits(f.elements.phone.value,S.dial_code);
+  $("clMap").href=u||"#"; $("clMap").hidden=!u; $("clWa").href=ph?"https://wa.me/"+ph:"#"; $("clWa").hidden=!ph; }
+$("clForm").addEventListener("input",clLinks);
+$("clForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=k=>f.elements[k].value.trim(); if(!v("name")) return $("clMsg").textContent="Please fill in the name.";
+  busy($("clSave"),true);
+  const upd={name:v("name"),phone:v("phone")||null,phone_digits:waDigits(v("phone"),S.dial_code)||null,email:v("email").toLowerCase()||null,address:v("address")||null,emergency_name:v("emergency_name")||null,emergency_phone:v("emergency_phone")||null,notes:v("notes")||null};
+  const {error}=await sb.from("clients").update(upd).eq("id",v("id"));
+  if(!error) await sb.from("bookings").update({client_name:upd.name,phone:upd.phone,email:upd.email}).eq("client_id",v("id"));
+  busy($("clSave"),false); if(error) return $("clMsg").textContent="Could not save: "+error.message;
+  $("clMsg").textContent="Saved – the client's bookings now show these details."; await fetchClients(); renderClients(); loadBookings(); };
 
 /* money */
 async function loadMoney(){ if(!$("mFrom").value){ $("mFrom").value=today().slice(0,8)+"01"; $("mTo").value=today(); }
@@ -600,6 +674,8 @@ function loadSettings(){
   <fieldset><legend>Hours (blank = any time)</legend><div class="row">${["checkin_from","checkin_to","checkout_from","checkout_to","daycare_open","daycare_close"].map(k=>inp("h_"+k,k.replace("_"," ").replace("checkin","Check-in").replace("checkout","Check-out").replace("daycare","Day care"),h[k],"time")).join("")}</div></fieldset>
   <fieldset><legend>Pickup &amp; drop-off (fee per trip)</legend><div class="row">${inp("t_near_area","Nearby area",tz.near?.area,"text",'placeholder="e.g. Pretoria & surrounds"')}${inp("t_near_fee","Nearby fee",tz.near?.fee,"number",'min="0" step="any"')}${inp("t_far_area","Further area",tz.far?.area)}${inp("t_far_fee","Further fee",tz.far?.fee,"number",'min="0" step="any"')}</div>
     <label class="check"><input type="checkbox" name="s_transport_agreed"${s.transport_agreed?" checked":""}> No fixed areas – clients fill in a fee agreed with me</label></fieldset>
+  <fieldset><legend>Vehicle log book</legend><div class="row">${inp("s_vehicle","Vehicle (make & registration)",s.vehicle,"text",'placeholder="e.g. Toyota Corolla CA 123-456"')}${inp("s_base_address","Trips start from (your address)",s.base_address)}${inp("s_km_rate","Rate per km (optional, for your claim)",s.km_rate,"number",'min="0" step="any"')}${inp("s_tax_year_start","Tax year starts (MM-DD)",s.tax_year_start||(B.country==="ZA"?"03-01":"01-01"),"text",'maxlength="5"')}</div>
+    <p class="muted">South Africa: the tax year runs 1 March – end February, and SARS's prescribed rate for 2026/27 is R4.95 per km (check it each year on sars.gov.za).</p></fieldset>
   <fieldset><legend>House rules &amp; cancellation</legend><label>One rule per line – clients tick each one<textarea name="s_rules" rows="5">${esc((s.rules||[]).join("\n"))}</textarea></label><label>Cancellation policy<textarea name="s_cancellation">${esc(s.cancellation||"")}</textarea></label></fieldset>
   <fieldset><legend>How clients pay you</legend><label>Bank details shown to clients (name, bank, account, branch / IBAN, SWIFT …)<textarea name="s_bank" rows="4">${esc(s.bank||"")}</textarea></label>
     <div class="row">${inp("s_pay_link","Online payment link (Yoco, PayPal.me, Stripe, SnapScan …)",s.pay_link,"url",'placeholder="https://"')}${inp("s_pay_label","Pay button wording (optional)",s.pay_label)}</div>
@@ -629,7 +705,7 @@ $("setForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.el
       hours:Object.fromEntries(["checkin_from","checkin_to","checkout_from","checkout_to","daycare_open","daycare_close"].map(k=>[k,v("h_"+k)])),
       transport:{near:{area:v("t_near_area"),fee:num("t_near_fee")||0},far:{area:v("t_far_area"),fee:num("t_far_fee")||0}},transport_agreed:ck("s_transport_agreed"),
       rules:v("s_rules").split(/\n/).map(x=>x.trim()).filter(Boolean),cancellation:v("s_cancellation"),bank:f.elements.s_bank.value.trim(),pay_link:v("s_pay_link"),pay_label:v("s_pay_label"),
-      sources:v("s_sources").split(/\n/).map(x=>x.trim()).filter(Boolean), paypal:v("s_paypal"),
+      sources:v("s_sources").split(/\n/).map(x=>x.trim()).filter(Boolean), paypal:v("s_paypal"), vehicle:v("s_vehicle"), base_address:v("s_base_address"), km_rate:num("s_km_rate"), tax_year_start:/^\d\d-\d\d$/.test(v("s_tax_year_start"))?v("s_tax_year_start"):"",
       care_services:[...$("careRows").children].map(tr=>({k:tr.dataset.k,label:tr.querySelector("[data-f=label]").value.trim(),price:tr.querySelector("[data-f=price]").value===""?null:Number(tr.querySelector("[data-f=price]").value)})).filter(c=>c.label)}};
   if(!/^[A-Z]{3}$/.test(p.currency)) return $("setMsg").textContent="Currency must be a 3-letter code such as ZAR, EUR, GBP, USD, CNY.";
   try{ new Intl.NumberFormat(p.locale,{style:"currency",currency:p.currency}); Intl.DateTimeFormat(undefined,{timeZone:p.timezone}); }catch(x){ return $("setMsg").textContent="Please check the currency, format and time zone."; }
@@ -753,6 +829,97 @@ function lsReset(){ $("lsForm").reset(); $("lsForm").elements.id.value=""; $("ls
 $("lsCancel").onclick=lsReset;
 const lsGo=k=>{ const [y,m]=lsMonth.split("-").map(Number); lsMonth=new Date(Date.UTC(y,m-1+k,1)).toISOString().slice(0,7); loadLongs(); };
 $("lsPrev").onclick=()=>lsGo(-1); $("lsNext").onclick=()=>lsGo(1);
+
+/* ================= vehicle log book ================= */
+let TRIPS=[];
+const effKm=r=>r.km!=null?Number(r.km):r.km_manual!=null?Number(r.km_manual):null;
+async function fetchTrips(){ const {data}=await sb.from("trip_log").select("*").eq("business_id",B.id).order("trip_date",{ascending:false}).order("created_at",{ascending:false}).limit(3000); TRIPS=data||[]; }
+function logBtn(b,kind,d){ const k=kind==="Pickup"?"pickup":"dropoff", r=TRIPS.find(x=>x.booking_id===b.id&&x.kind===k);
+  return r?`<button class="btn ghost small" data-logedit="${r.id}">🚙 ${effKm(r)!=null?effKm(r)+" km":"logged"}</button>`:`<button class="btn primary small" data-log="${b.id}" data-kind="${k}" data-day="${d||""}">🚙 Log km</button>`; }
+function wireLog(el){ el.querySelectorAll("[data-log]").forEach(x=>x.onclick=()=>openTrip(null,BK.find(b=>b.id===x.dataset.log),x.dataset.kind,x.dataset.day));
+  el.querySelectorAll("[data-logedit]").forEach(x=>x.onclick=()=>openTrip(TRIPS.find(r=>r.id===x.dataset.logedit))); }
+function lastOdo(vehicle){ const r=TRIPS.filter(t=>t.odo_end!=null&&(!vehicle||t.vehicle===vehicle)).sort((a,c)=>(c.trip_date+c.created_at).localeCompare(a.trip_date+a.created_at))[0]; return r?Number(r.odo_end):null; }
+async function openTrip(r,b,kind,day){
+  if(!TRIPS.length) await fetchTrips();
+  const f=$("trForm"); f.reset(); $("trMsg").textContent=""; $("trDel").hidden=!r; $("trTitle").textContent=r?"Edit trip":"Log a trip";
+  const set=(k,v)=>f.elements[k].value=v??"";
+  if(r){ ["id","booking_id","trip_date","kind","vehicle","from_place","to_place","purpose","odo_start","odo_end","km_manual","notes"].forEach(k=>set(k,r[k])); if(r.km!=null) set("km_manual",""); }
+  else {
+    set("trip_date",day||today()); set("vehicle",S.vehicle||""); set("odo_start",lastOdo(S.vehicle||"")??"");
+    if(b){ const tr=(b.transport||{})[kind==="pickup"?"pick":"drop"]||{}, cl=CLIENTS.find(c=>c.id===b.client_id), addr=String(tr.addr||(cl&&cl.address)||"").replace(/\s*·?\s*📍\s*https:\/\/\S+/,"");
+      set("booking_id",b.id); set("kind",kind); set("from_place",S.base_address||""); set("to_place",addr);
+      set("purpose",`${kind==="pickup"?"Pickup":"Drop-off"} – ${b.dog_names} (${b.client_name||""}) – ${b.ref}`); }
+    else { set("kind","other"); set("from_place",S.base_address||""); }
+  }
+  trHint(); $("ovTrip").hidden=false;
+}
+function trHint(){ const f=$("trForm"), a=Number(f.elements.odo_start.value), e=Number(f.elements.odo_end.value);
+  $("trHint").textContent=f.elements.odo_start.value&&f.elements.odo_end.value?(e>=a?`Distance: ${(e-a).toFixed(1)} km${S.km_rate?" · "+M((e-a)*Number(S.km_rate)):""}`:"The end reading must be higher than the start."):"Fill in both odometer readings, or only the distance if you didn't note the odometer. Tip: a return trip (there and back) can be one entry."; }
+$("trForm").addEventListener("input",trHint);
+$("trForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=k=>f.elements[k].value.trim(), n=k=>v(k)===""?null:Number(v(k));
+  if(!v("trip_date")) return $("trMsg").textContent="Please fill in the date.";
+  if(!v("vehicle")) return $("trMsg").textContent="Please fill in the vehicle (make and registration) – SARS needs a log book per vehicle.";
+  if(!v("from_place")||!v("to_place")) return $("trMsg").textContent="Please fill in where the trip started and where you went.";
+  if(!v("purpose")) return $("trMsg").textContent="Please fill in the reason for the trip.";
+  if(!(n("odo_start")!=null&&n("odo_end")!=null)&&!(n("km_manual")>0)) return $("trMsg").textContent="Please fill in the odometer readings (or at least the distance).";
+  if(n("odo_start")!=null&&n("odo_end")!=null&&n("odo_end")<n("odo_start")) return $("trMsg").textContent="The end reading must be higher than the start.";
+  const row={business_id:B.id,booking_id:v("booking_id")||null,trip_date:v("trip_date"),kind:v("kind"),vehicle:v("vehicle")||null,from_place:v("from_place")||null,to_place:v("to_place")||null,purpose:v("purpose")||null,
+    odo_start:n("odo_start"),odo_end:n("odo_end"),km_manual:(n("odo_start")!=null&&n("odo_end")!=null)?null:n("km_manual"),notes:v("notes")||null,updated_at:new Date().toISOString()};
+  busy($("trSave"),true); const q=v("id")?sb.from("trip_log").update(row).eq("id",v("id")):sb.from("trip_log").insert(row); const {error}=await q; busy($("trSave"),false);
+  if(error) return $("trMsg").textContent="Could not save: "+error.message;
+  if(row.vehicle&&row.vehicle!==S.vehicle&&!S.vehicle){ await sb.rpc("app_save_settings",{p_business:B.id,p:{settings:{vehicle:row.vehicle}}}); S.vehicle=row.vehicle; }
+  $("ovTrip").hidden=true; msg("Trip saved in your log book."); await fetchTrips(); renderToday(); if(cSel) calDay(cSel); if(!$("lgRows").closest("[hidden]")) renderLog(); };
+$("trDel").onclick=async()=>{ if(!confirm("Delete this trip from the log book?")) return; const {error}=await sb.from("trip_log").delete().eq("id",$("trForm").elements.id.value);
+  if(error) return $("trMsg").textContent=error.message; $("ovTrip").hidden=true; await fetchTrips(); renderToday(); if(cSel) calDay(cSel); renderLog(); };
+/* tax year: South Africa 1 March – end February; elsewhere the calendar year unless set in Settings */
+function yearStartMD(){ return S.tax_year_start||(B.country==="ZA"?"03-01":"01-01"); }
+function yearOf(dateStr){ const md=yearStartMD(), y=Number(dateStr.slice(0,4)); return dateStr.slice(5)>=md?`${y}-${md}`:`${y-1}-${md}`; }
+function yearEnd(start){ const d=new Date(start+"T00:00:00Z"); d.setUTCFullYear(d.getUTCFullYear()+1); d.setUTCDate(d.getUTCDate()-1); return d.toISOString().slice(0,10); }
+const yearLabel=st=>{ const e=yearEnd(st); return st.slice(5)==="01-01"?st.slice(0,4):`${st.slice(0,4)}/${e.slice(2,4)}`; };
+let VY=[];
+async function loadLog(){
+  await fetchTrips(); const {data}=await sb.from("vehicle_years").select("*").eq("business_id",B.id); VY=data||[];
+  const vehs=[...new Set([S.vehicle,...TRIPS.map(t=>t.vehicle),...VY.map(x=>x.vehicle)].filter(Boolean))];
+  const keepV=$("lgVeh").value; $("lgVeh").innerHTML=vehs.map(v=>`<option${v===keepV?" selected":""}>${esc(v)}</option>`).join("")||'<option value="">(add your vehicle in Settings)</option>';
+  const cur=yearOf(today()), years=[...new Set([cur,...TRIPS.map(t=>yearOf(t.trip_date))])].sort().reverse(), keepY=$("lgYear").value;
+  $("lgYear").innerHTML=years.map(y=>`<option value="${y}"${y===(keepY||cur)?" selected":""}>${yearLabel(y)} (${D(y)} – ${D(yearEnd(y))})</option>`).join("");
+  renderLog();
+}
+function logRows(){ const st=$("lgYear").value, en=yearEnd(st), veh=$("lgVeh").value;
+  return TRIPS.filter(r=>r.trip_date>=st&&r.trip_date<=en&&(!veh||r.vehicle===veh)).sort((a,c)=>(a.trip_date+a.created_at).localeCompare(c.trip_date+c.created_at)); }
+const KIND={pickup:"Pickup",dropoff:"Drop-off",vet:"Vet visit",shopping:"Shopping",other:"Other"};
+function yearRec(){ return VY.find(x=>x.vehicle===$("lgVeh").value&&x.year_start===$("lgYear").value)||{}; }
+function logTotals(){ const rows=logRows(), biz=rows.reduce((s,r)=>s+(effKm(r)||0),0), y=yearRec(), tot=(y.odo_open!=null&&y.odo_close!=null)?Number(y.odo_close)-Number(y.odo_open):null;
+  return {rows,biz,y,tot,priv:tot!=null?tot-biz:null,pct:tot?Math.round(biz/tot*1000)/10:null}; }
+function renderLog(){ const st=$("lgYear").value; if(!st) return; const en=yearEnd(st), T=logTotals();
+  $("lgYearTitle").textContent=`${$("lgVeh").value||"Vehicle"} · tax year ${yearLabel(st)}`;
+  $("lgOpenL").textContent=`Opening odometer on ${D(st)}`; $("lgCloseL").textContent=`Closing odometer on ${D(en)}`;
+  $("lgOpen").value=T.y.odo_open??""; $("lgClose").value=T.y.odo_close??""; $("lgDriver").value=T.y.driver??""; $("lgYearMsg").textContent="";
+  $("lgKpis").innerHTML=`<div class="kpi"><span class="muted">Business km</span><b>${T.biz.toFixed(1)}</b></div>`+
+    `<div class="kpi"><span class="muted">Total km for the year</span><b>${T.tot!=null?T.tot.toFixed(1):"–"}</b></div>`+
+    `<div class="kpi"><span class="muted">Private km</span><b>${T.priv!=null?T.priv.toFixed(1):"–"}</b></div>`+
+    `<div class="kpi"><span class="muted">Business use</span><b>${T.pct!=null?T.pct+"%":"–"}</b></div>`+
+    (S.km_rate?`<div class="kpi"><span class="muted">Business km × ${M(S.km_rate)}</span><b>${M(T.biz*Number(S.km_rate))}</b></div>`:"");
+  $("lgRows").innerHTML=T.rows.map(r=>`<tr><td>${D(r.trip_date)}</td><td>${esc(KIND[r.kind]||r.kind)}</td><td class="tw">${esc(r.from_place||"")} → ${esc(r.to_place||"")}</td><td class="tw">${esc(r.purpose||"")}${r.notes?`<br><span class="muted">${esc(r.notes)}</span>`:""}</td>
+    <td class="num">${r.odo_start??""}</td><td class="num">${r.odo_end??""}</td><td class="num"><b>${effKm(r)??"–"}</b></td><td><button class="btn ghost small" data-logedit="${r.id}">Edit</button></td></tr>`).join("")||'<tr><td colspan="8" class="muted">No business trips in this tax year yet.</td></tr>';
+  wireLog($("lgRows")); }
+["lgVeh","lgYear"].forEach(id=>$(id).onchange=renderLog);
+$("lgYearSave").onclick=async()=>{ const veh=$("lgVeh").value; if(!veh) return $("lgYearMsg").textContent="Add your vehicle in Settings → Vehicle log book first.";
+  const o=$("lgOpen").value===""?null:Number($("lgOpen").value), c=$("lgClose").value===""?null:Number($("lgClose").value);
+  if(o!=null&&c!=null&&c<o) return $("lgYearMsg").textContent="The closing reading must be higher than the opening reading.";
+  const {error}=await sb.from("vehicle_years").upsert({business_id:B.id,vehicle:veh,year_start:$("lgYear").value,odo_open:o,odo_close:c,driver:$("lgDriver").value.trim()||null,updated_at:new Date().toISOString()},{onConflict:"business_id,vehicle,year_start"});
+  if(error) return $("lgYearMsg").textContent="Could not save: "+error.message; const {data}=await sb.from("vehicle_years").select("*").eq("business_id",B.id); VY=data||[]; renderLog(); $("lgYearMsg").textContent="Saved."; };
+$("lgAdd").onclick=()=>openTrip(null,null);
+function logHeader(){ const st=$("lgYear").value, T=logTotals();
+  return [["Vehicle log book"],["Business",B.name],["Vehicle (make & registration)",$("lgVeh").value],["Driver",T.y.driver||""],["Tax year",`${yearLabel(st)} (${st} to ${yearEnd(st)})`],
+    ["Opening odometer",T.y.odo_open??""],["Closing odometer",T.y.odo_close??""],["Total km for the year",T.tot!=null?T.tot.toFixed(1):""],["Business km",T.biz.toFixed(1)],["Private km",T.priv!=null?T.priv.toFixed(1):""],["Business use %",T.pct!=null?T.pct:""]]; }
+$("lgPrint").onclick=()=>{ const T=logTotals(), w=open("","_blank"); if(!w) return msg("Allow pop-ups to print.",true);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Log book ${esc($("lgVeh").value)} ${yearLabel($("lgYear").value)}</title><style>body{font:12px Arial,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.n{text-align:right}h1{font-size:18px}</style>
+    <h1>Vehicle log book</h1><table>${logHeader().slice(1).map(r=>`<tr><th style="width:30%">${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join("")}</table><br>
+    <table><tr><th>Date</th><th class="n">Opening km</th><th class="n">Closing km</th><th class="n">Kilometres</th><th>From</th><th>To (destination)</th><th>Reason for the trip</th></tr>
+    ${T.rows.map(r=>`<tr><td>${r.trip_date}</td><td class="n">${r.odo_start??""}</td><td class="n">${r.odo_end??""}</td><td class="n">${effKm(r)??""}</td><td>${esc(r.from_place||"")}</td><td>${esc(r.to_place||"")}</td><td>${esc(r.purpose||"")}</td></tr>`).join("")}
+    <tr><th colspan="3">Total business kilometres</th><th class="n">${T.biz.toFixed(1)}</th><th colspan="3"></th></tr></table><script>print()<\/script>`); w.document.close(); };
+$("lgCsv").onclick=()=>csv([...logHeader(),[],["Date","Opening km","Closing km","Kilometres","From","To (destination)","Reason for the trip","Trip","Booking","Notes"],...logRows().map(r=>[r.trip_date,r.odo_start,r.odo_end,effKm(r),r.from_place,r.to_place,r.purpose,KIND[r.kind]||r.kind,(BK.find(b=>b.id===r.booking_id)||{}).ref||"",r.notes]),["Total business kilometres","","",logTotals().biz.toFixed(1)]],`logbook_${($("lgVeh").value||"vehicle").replace(/[^A-Za-z0-9]+/g,"-")}_${yearLabel($("lgYear").value).replace("/","-")}.csv`);
 
 /* platform (Infinity Sparkle Studios) */
 async function loadPlatform(){ const {data:biz}=await sb.from("businesses").select("*").order("created_at",{ascending:false}); const {data:bks}=await sb.from("bookings").select("business_id");
