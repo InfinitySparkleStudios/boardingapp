@@ -231,7 +231,7 @@ td .btn{margin:2px 0}td.tw{min-width:160px}
     <p class="muted" id="bkPayout"></p>
     <fieldset><legend class="muted">🚗 Pickup &amp; drop-off (included in the amount above)</legend>
       <div class="row"><label class="check"><input type="checkbox" name="tPick"> Pickup at check-in</label><label class="check"><input type="checkbox" name="tDrop"> Drop-off at check-out</label></div>
-      <div class="row" style="align-items:end"><label>Address (or a Google Maps link)<input name="tAddr" maxlength="300" placeholder="Leave empty to use the client's address"></label><a class="btn ghost small" id="bkMap" target="_blank" rel="noopener" style="width:fit-content">📍 Open in Maps</a></div>
+      <div class="row" style="align-items:end"><label><span>Pickup &amp; drop-off fee (<span class="cur"></span>, part of the booking amount)</span><input name="tFee" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label><label>Address (or a Google Maps link)<input name="tAddr" maxlength="300" placeholder="Leave empty to use the client's address"></label><a class="btn ghost small" id="bkMap" target="_blank" rel="noopener" style="width:fit-content">📍 Open in Maps</a></div>
     </fieldset>
     <label>Notes<input name="notes" maxlength="600"></label>
     <fieldset id="bkPayBox"><legend class="muted">Already received? (optional)</legend>
@@ -263,7 +263,12 @@ td .btn{margin:2px 0}td.tw{min-width:160px}
 
 <div class="overlay" id="ovInv" hidden><div class="card" role="dialog" aria-modal="true">
   <div class="actions" style="justify-content:space-between"><div><h2>Check the invoice</h2><p class="muted" id="invSub"></p></div><button class="btn ghost small" data-close>Close</button></div>
-  <p class="muted">This is what goes on WhatsApp. You can change the wording here; to change the amount use “✏️ Correct this invoice” so your books match.</p>
+  <div class="row" id="invOpts" hidden>
+    <label>Send to (WhatsApp number)<input id="invToIn" type="tel" maxlength="40" list="invPhones" placeholder="e.g. 082 123 4567"></label><datalist id="invPhones"></datalist>
+    <label>Ask to pay now<select id="invPayNow"><option value="balance">Everything still owing</option><option value="transport">Pickup &amp; drop-off only</option><option value="custom">Another amount</option></select></label>
+    <label id="invAmtL" hidden><span>Amount to pay now</span><input id="invAmt" type="number" min="0" step="any" inputmode="decimal"></label>
+  </div>
+  <p class="muted" id="invHint">This is what goes on WhatsApp. You can change the wording here; to change the amount use “✏️ Correct this invoice” so your books match.</p>
   <textarea id="invText" style="min-height:300px"></textarea>
   <div class="actions"><a class="btn primary" id="invWa" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn ghost" id="invCopy" type="button">Copy text</button></div>
 </div></div>
@@ -396,6 +401,7 @@ function stayTxt(b){ return b.booking_type==="daycare"?(b.daycare_days||[]).map(
 function bkActions(b){ return `<button class="btn primary small" data-det="${b.id}">🐶 Details</button>`+
   (!cancelled(b)&&Number(b.balance)>0&&b.status!=="requested"?` <button class="btn honey small" data-pay="${b.id}">💰 Payment received</button>`:"")+
   ` <button class="btn ghost small" data-ph="${b.id}">📷 Photos</button>`+
+  (!cancelled(b)&&b.status!=="requested"&&Number(b.total)>0?` <button class="btn ghost small" data-binv="${b.id}">🧾 Invoice</button>`:"")+
   (b.status==="requested"?` <button class="btn primary small" data-accept="${b.id}">Accept</button> <button class="btn ghost small" data-st="${b.id}" data-to="declined">Decline</button>`:"")+
   (b.source==="direct"&&!cancelled(b)&&b.booking_type!=="extension"?` <button class="btn ghost small" data-send="${b.id}">📨 Send to client</button>`:"")+
   (b.created_by==="boarder"&&!cancelled(b)?` <button class="btn ghost small" data-edit="${b.id}">Edit</button>`:"")+
@@ -406,6 +412,7 @@ function wire(el){
   el.querySelectorAll("[data-ph]").forEach(x=>x.onclick=()=>openPh(x.dataset.ph));
   el.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBk(BK.find(b=>b.id===x.dataset.edit)));
   el.querySelectorAll("[data-send]").forEach(x=>x.onclick=()=>sendToClient(BK.find(b=>b.id===x.dataset.send)));
+  el.querySelectorAll("[data-binv]").forEach(x=>x.onclick=()=>openBkInvoice(BK.find(b=>b.id===x.dataset.binv)));
   el.querySelectorAll("[data-accept]").forEach(x=>x.onclick=async()=>{ const b=BK.find(k=>k.id===x.dataset.accept); const {error}=await sb.from("bookings").update({status:"booked"}).eq("id",b.id);
     if(error) return msg(error.message,true); if(b.parent_id) await sb.from("bookings").update({check_out:b.check_out}).eq("id",b.parent_id);
     msg("Extension accepted – the stay now ends "+D(b.check_out)+". Ask the client to pay "+M(b.total)+"."); loadBookings(); });
@@ -491,7 +498,7 @@ async function openBk(b){
   $("bkTitle").textContent=b?"Edit "+b.ref:"Add a booking"; $("bkPayBox").hidden=!!b;
   if(!CLIENTS.length) await fetchClients(); $("clientList").innerHTML=CLIENTS.map(c=>`<option value="${esc(c.name)}">${esc(c.phone||"")}</option>`).join("");
   if(b){ const v=(n,x)=>f.elements[n].value=x??""; v("source",b.source); v("sourceRef",b.source_ref); v("name",b.client_name); v("phone",b.phone); v("email",b.email); v("type",b.booking_type==="extension"?"nightly":b.booking_type);
-    v("checkIn",b.check_in); v("inTime",b.check_in_time); v("checkOut",b.check_out); v("outTime",b.check_out_time); v("days",(b.daycare_days||[]).join(", ")); v("kind",b.daycare_kind||"full"); v("total",b.total); v("fee",b.platform_fee); v("notes",b.notes); const tr0=b.transport||{}; f.elements.tPick.checked=!!tr0.pick; f.elements.tDrop.checked=!!tr0.drop; v("tAddr",(tr0.pick||tr0.drop||{}).addr||""); (b.dogs||[]).forEach(dogRow); }
+    v("checkIn",b.check_in); v("inTime",b.check_in_time); v("checkOut",b.check_out); v("outTime",b.check_out_time); v("days",(b.daycare_days||[]).join(", ")); v("kind",b.daycare_kind||"full"); v("total",b.total); v("fee",b.platform_fee); v("notes",b.notes); const tr0=b.transport||{}; f.elements.tPick.checked=!!tr0.pick; f.elements.tDrop.checked=!!tr0.drop; v("tFee",(Number((tr0.pick||{}).fee)||0)+(Number((tr0.drop||{}).fee)||0)||""); v("tAddr",(tr0.pick||tr0.drop||{}).addr||""); (b.dogs||[]).forEach(dogRow); }
   else { f.elements.checkIn.value=today(); f.elements.checkOut.value=addDays(today(),1); f.elements.payDate.value=today(); dogRow(); }
   bkType(); bkPreview(); bkMapLink(); $("ovBk").hidden=false;
 }
@@ -508,8 +515,10 @@ function bkPreview(){
     tot=sizes.sort((a,b)=>r(b,"night")-r(a,"night")).reduce((s,k,i)=>s+n*r(k,"night")*(i>0?1-disc:1),0); $("bkNormal").textContent=`${n} night(s) · your normal price ${M(tot)}`; }
   else if(t==="daycare"&&bkDays().length){ const fl=f.elements.kind.value==="half"?"half":"full"; tot=sizes.sort((a,b)=>r(b,fl)-r(a,fl)).reduce((s,k,i)=>s+bkDays().length*r(k,fl)*(i>0?1-disc:1),0); $("bkNormal").textContent=`${bkDays().length} day(s) · your normal price ${M(tot)}`; }
   else $("bkNormal").textContent="";
-  if(tot!=null&&!f.elements.total.dataset.touched) f.elements.total.value=Math.round(tot*100)/100;
+  const tf=Number(f.elements.tFee.value)||0;
+  if(tot!=null&&!f.elements.total.dataset.touched) f.elements.total.value=Math.round((tot+tf)*100)/100;
   const total=Number(f.elements.total.value)||0, fee=Number(f.elements.fee.value)||0;
+  if(tf>0&&total>tf) $("bkNormal").textContent+=` · on the invoice: stay ${M(total-tf)} + pickup & drop-off ${M(tf)}`;
   $("bkPayout").textContent=f.elements.source.value!=="direct"&&total?`You receive ${M(total-fee)} after the ${srcName(f.elements.source.value)} fee.`:"";
 }
 $("bkForm").addEventListener("input",e=>{ bkMapLink(); if(e.target.name==="total") e.target.dataset.touched="1"; if(["type","source"].includes(e.target.name)) bkType(); bkPreview();
@@ -518,7 +527,7 @@ $("bkForm").addEventListener("input",e=>{ bkMapLink(); if(e.target.name==="total
 $("bkForm").onsubmit=async e=>{ e.preventDefault(); const f=e.target, v=n=>f.elements[n].value, err=$("bkErr"); err.hidden=true; busy($("bkSave"),true);
   const c=CLIENTS.find(x=>x.name===v("name")&&(!v("phone")||x.phone===v("phone")));
   const addr=v("tAddr").trim()||(c&&c.address)||"";
-  const p={transport:{pick:f.elements.tPick.checked,drop:f.elements.tDrop.checked,addr},id:v("id"),clientId:c?c.id:"",name:v("name"),phone:v("phone"),email:v("email"),type:v("type"),kind:v("kind"),days:bkDays(),checkIn:v("checkIn"),inTime:v("inTime"),checkOut:v("checkOut"),outTime:v("outTime"),
+  const p={transport:{pick:f.elements.tPick.checked,drop:f.elements.tDrop.checked,addr,fee:v("tFee")},id:v("id"),clientId:c?c.id:"",name:v("name"),phone:v("phone"),email:v("email"),type:v("type"),kind:v("kind"),days:bkDays(),checkIn:v("checkIn"),inTime:v("inTime"),checkOut:v("checkOut"),outTime:v("outTime"),
     dogs:[...$("bkDogs").children].map(r=>({name:r.querySelector("[data-dn]").value.trim(),size:r.querySelector("[data-ds]").value})).filter(d=>d.name),
     total:v("total"),fee:v("source")==="direct"?0:v("fee"),source:v("source"),sourceRef:v("sourceRef"),notes:v("notes"),payment:v("payAmount")?{amount:v("payAmount"),date:v("payDate"),method:v("payMethod")}:null};
   const {data,error}=await sb.rpc("app_save_booking",{p_business:B.id,p}); busy($("bkSave"),false);
@@ -534,8 +543,42 @@ function sendToClient(b){
   const txt=[`🐾 Hi ${String(b.client_name||"").split(" ")[0]}! Your booking with ${B.name} is in:`,``,`Reference: ${b.ref}`,`Dogs: ${b.dog_names}`,`Stay: ${stayTxt(b)}`,`Total: ${M(b.total)}${owing<Number(b.total)?` · still to pay ${M(owing)}`:""}`,``,
     `Please open this link to fill in your details and your dog's details, accept our house rules${owing>0?" and pay":""}:`,link,``,`You can also save the app on your phone to see daily photos during the stay.`].join("\n");
   $("invSub").textContent=`${b.ref} · ${b.client_name||""}${ph?" · +"+ph:" · no WhatsApp number on this booking – copy the text instead"}`;
+  invB=null; $("invOpts").hidden=true; $("invHint").textContent="This is what goes on WhatsApp. You can change the wording here.";
   invTo=ph; $("invText").value=txt; setInv(); $("ovInv").querySelector("h2").textContent="Send to client"; $("ovInv").hidden=false;
 }
+
+/* invoice for any booking (e.g. an agent who pays the transport now and the stay later) */
+let invB=null;
+const trFee=b=>{ const t=b.transport||{}; return (Number((t.pick||{}).fee)||0)+(Number((t.drop||{}).fee)||0); };
+function bkInvoiceText(b){
+  const owing=Math.max(Number(b.balance),0), tf=trFee(b), mode=$("invPayNow").value;
+  let now=mode==="transport"?Math.min(tf,owing):mode==="custom"?Math.min(Number($("invAmt").value)||0,owing):owing; now=Math.round(now*100)/100;
+  const nights=b.booking_type==="nightly"?Math.round((new Date(b.check_out)-new Date(b.check_in))/864e5):0;
+  const lines=(b.lines||[]).length?b.lines:[{label:"Stay",amt:b.total}];
+  const L=[`🐾 INVOICE – ${B.name}`,``,`Invoice: ${b.ref}`,`Dog${(b.dogs||[]).length>1?"s":""}: ${b.dog_names||""}${b.client_name?` (owner: ${b.client_name})`:""}`,`Stay: ${stayTxt(b)}${nights?` (${nights} night${nights>1?"s":""})`:""}`,``];
+  lines.forEach(l=>L.push(`${l.label}: ${M(l.amt)}`));
+  L.push(`Total: ${M(b.total)}`);
+  if(Number(b.paid)>0) L.push(`Already paid: ${M(b.paid)}`, `Balance: ${M(owing)}`);
+  L.push(``);
+  if(now>0){
+    L.push(now<owing?`Please pay now: ${M(now)}${mode==="transport"?" (pickup & drop-off)":""}`:`Please pay: ${M(now)}`);
+    if(now<owing) L.push(`The rest, ${M(owing-now)}, is payable ${b.check_out?`when ${String(b.dog_names||"your dog").split(",")[0]} goes home on ${D(b.check_out)}`:"later"}.`);
+    L.push(``);
+    const pl=payNowLink(b.ref,now); if(pl) L.push(`💳 ${S.pay_label||"Pay Now"}: ${pl}`,``);
+    const pp=paypalLink(now); if(pp) L.push(`🅿️ PayPal: ${pp}`,``);
+    if(S.bank) L.push(pl?"Or pay by bank transfer:":"Bank transfer:", S.bank, `Reference: ${b.ref}`,``);
+  } else L.push(`Nothing to pay right now – thank you!`,``);
+  L.push(`Thank you! ${B.name}`);
+  return L.join("\n");
+}
+function refreshBkInv(){ if(!invB) return; $("invAmtL").hidden=$("invPayNow").value!=="custom"; invTo=waDigits($("invToIn").value,S.dial_code);
+  $("invSub").textContent=`${invB.ref} · ${invB.client_name||""}${invTo?" · to +"+invTo:" · type a WhatsApp number above, or copy the text"}`; $("invText").value=bkInvoiceText(invB); setInv(); }
+async function openBkInvoice(b){ if(!b) return; invB=b; if(!CLIENTS.length) await fetchClients();
+  $("invPhones").innerHTML=CLIENTS.filter(c=>c.phone).map(c=>`<option value="${esc(c.phone)}">${esc(c.name)}</option>`).join("");
+  $("invToIn").value=b.phone||""; $("invPayNow").value=trFee(b)>0&&Number(b.paid)<trFee(b)&&b.source!=="direct"?"transport":"balance"; $("invAmt").value="";
+  $("invOpts").hidden=false; $("invHint").textContent="Choose who it goes to and what must be paid now. You can change the wording here; to change amounts, use Edit on the booking so your books match.";
+  $("ovInv").querySelector("h2").textContent="Invoice"; refreshBkInv(); $("ovInv").hidden=false; }
+["invToIn","invPayNow","invAmt"].forEach(id=>$(id).addEventListener("input",refreshBkInv)); $("invPayNow").addEventListener("change",refreshBkInv);
 
 /* payment received */
 let payB=null;
@@ -775,7 +818,7 @@ function invoiceText(x,inv){
   return L.join("\n");
 }
 let invTo="";
-function openInvoice(x,inv){ $("ovInv").querySelector("h2").textContent="Check the invoice"; invTo=waDigits(x.phone,S.dial_code); $("invSub").textContent=`${inv.ref} · ${x.client_name}${invTo?" · +"+invTo:" · no WhatsApp number saved"}`;
+function openInvoice(x,inv){ invB=null; $("invOpts").hidden=true; $("invHint").textContent="This is what goes on WhatsApp. You can change the wording here; to change the amount use “✏️ Correct this invoice” so your books match."; $("ovInv").querySelector("h2").textContent="Check the invoice"; invTo=waDigits(x.phone,S.dial_code); $("invSub").textContent=`${inv.ref} · ${x.client_name}${invTo?" · +"+invTo:" · no WhatsApp number saved"}`;
   $("invText").value=invoiceText(x,inv); setInv(); $("ovInv").hidden=false; }
 function setInv(){ $("invWa").href=`https://wa.me/${invTo}?text=${encodeURIComponent($("invText").value)}`; }
 $("invText").addEventListener("input",setInv);
